@@ -1939,6 +1939,47 @@ local function weldSkinToAnchor(st, clone, anchor, offset)
     return false
 end
 
+local function weldCloneToPart(st, clone, basePart)
+    local function harden(p)
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CanTouch = false
+        p.Massless = true
+        p.Anchored = false
+    end
+    if clone:IsA("Model") then
+        if not clone.PrimaryPart then return false end
+        for _, p in ipairs(clone:GetDescendants()) do
+            if p:IsA("BasePart") then
+                harden(p)
+                local weld = Instance.new("Weld")
+                weld.Part0 = basePart
+                weld.Part1 = p
+                weld.C0 = CFrame.new()
+                weld.C1 = p.CFrame:ToObjectSpace(basePart.CFrame)
+                weld.Parent = p
+                table.insert(st.welds, weld)
+            end
+        end
+        clone.Parent = basePart
+        table.insert(st.clones, clone)
+        return true
+    elseif clone:IsA("BasePart") then
+        harden(clone)
+        clone.Parent = basePart
+        local weld = Instance.new("Weld")
+        weld.Part0 = basePart
+        weld.Part1 = clone
+        weld.C0 = CFrame.new()
+        weld.C1 = clone.CFrame:ToObjectSpace(basePart.CFrame)
+        weld.Parent = clone
+        table.insert(st.welds, weld)
+        table.insert(st.clones, clone)
+        return true
+    end
+    return false
+end
+
 local function applyKnifeSkin(tool, skinName)
     local character = tool.Parent
     if not character then return end
@@ -1973,6 +2014,7 @@ local function applyKnifeSkin(tool, skinName)
     local special = offset ~= nil
 
     local st = { welds = {}, sounds = {}, clones = {}, hidden = {} }
+    st.skinNorm = skinNorm
     toolState[tool] = st
 
     if special then
@@ -2007,47 +2049,49 @@ local function applyKnifeSkin(tool, skinName)
         end
         playSkinAnimAndSound(st, skinNorm, humanoid)
     else
-        local rightHand = character:FindFirstChild("RightHand")
         local defaultPart = findDefaultPart(tool)
-        if not rightHand or not defaultPart then
-            if defaultPart and copyAppearance(findTemplatePart(source), defaultPart) then
-                setStatus("НОЖ: " .. skinName .. " применён (текстура)")
-                return
-            end
+        if not defaultPart then
             setStatus(tool.Name .. ": нет части Default — жми Debug")
             return
         end
-        local anchor = Instance.new("Part")
-        anchor.Name = "Handle.R"
-        anchor.Transparency = 1
-        anchor.CanCollide = false
-        anchor.CanQuery = false
-        anchor.CanTouch = false
-        anchor.Anchored = false
-        anchor.Massless = true
-        anchor.Size = Vector3.new(0.001, 0.001, 0.001)
-        anchor.Parent = defaultPart
-        local motor = Instance.new("Motor6D")
-        motor.Name = "Handle.R"
-        motor.Part0 = rightHand
-        motor.Part1 = anchor
-        motor.Parent = anchor
-        local gripPose = rightHand.CFrame:ToObjectSpace(defaultPart.CFrame)
+        local template = findTemplatePart(source)
         local clone = source:Clone()
         clone.Name = skinNorm
         clone:SetAttribute("_skinclone", true)
-        local cloneHandle = clone:FindFirstChild("Handle")
-        if clone:IsA("Model") and cloneHandle and cloneHandle:IsA("BasePart") then
-            clone.PrimaryPart = cloneHandle
+        local ok = false
+        if clone:IsA("Model") then
+            if not clone.PrimaryPart then
+                local cloneHandle = clone:FindFirstChild("Handle")
+                if cloneHandle and cloneHandle:IsA("BasePart") then
+                    clone.PrimaryPart = cloneHandle
+                else
+                    for _, p in ipairs(clone:GetDescendants()) do
+                        if p:IsA("BasePart") then
+                            clone.PrimaryPart = p
+                            break
+                        end
+                    end
+                end
+            end
+            if clone.PrimaryPart then
+                clone:PivotTo(defaultPart.CFrame)
+                ok = weldCloneToPart(st, clone, defaultPart)
+            end
+        elseif clone:IsA("BasePart") then
+            clone.CFrame = defaultPart.CFrame
+            ok = weldCloneToPart(st, clone, defaultPart)
         end
-        local ok = weldSkinToAnchor(st, clone, anchor, gripPose)
         if ok then
             st.hidden = hideToolParts(tool, clone)
-            setStatus("НОЖ: " .. skinName .. " применён (клон)")
+            setStatus("НОЖ: " .. skinName .. " применён")
         else
-            anchor:Destroy()
-            warn("[Vavilon Skins] не удалось применить скин ножа: " .. skinName)
-            setStatus("НОЖ: не удалось применить \"" .. skinName .. "\"")
+            clone:Destroy()
+            if copyAppearance(template, defaultPart) then
+                setStatus("НОЖ: " .. skinName .. " применён (текстура)")
+            else
+                warn("[Vavilon Skins] не удалось применить скин ножа: " .. skinName)
+                setStatus("НОЖ: не удалось применить \"" .. skinName .. "\"")
+            end
         end
     end
 end
@@ -2316,7 +2360,17 @@ local function applyToolSkins(tool)
     if not tool:GetAttribute("_vavilonHooked") then
         tool:SetAttribute("_vavilonHooked", true)
         tool.Equipped:Connect(function()
-            task.defer(function() applyToolSkins(tool) end)
+            task.defer(function()
+                local st = toolState[tool]
+                if st and st.skinNorm and KNIFE_ANIMS[st.skinNorm] then
+                    local character = tool.Parent
+                    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                    if humanoid then
+                        pcall(playSkinAnimAndSound, st, st.skinNorm, humanoid)
+                    end
+                end
+                applyToolSkins(tool)
+            end)
         end)
     end
     local skin = SkinState.Selection["[" .. tool.Name .. "]"]
