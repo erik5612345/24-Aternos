@@ -39,6 +39,7 @@ local THEMES = {
     ["Strawberry Lemonade"] = { Main = Color3.fromRGB(255, 235, 235), Sidebar = Color3.fromRGB(255, 210, 145), Content = Color3.fromRGB(255, 250, 235), Panel = Color3.fromRGB(255, 225, 200), Accent = Color3.fromRGB(255, 130, 150), AccentLight = Color3.fromRGB(255, 225, 200), Text = Color3.fromRGB(200, 80, 100) },
     ["Ocean Breeze"]        = { Main = Color3.fromRGB(205, 240, 250), Sidebar = Color3.fromRGB(130, 210, 235), Content = Color3.fromRGB(230, 248, 252), Panel = Color3.fromRGB(190, 230, 245), Accent = Color3.fromRGB(50, 165, 210),  AccentLight = Color3.fromRGB(180, 225, 245), Text = Color3.fromRGB(35, 115, 155) },
     ["Peach Fuzz"]          = { Main = Color3.fromRGB(255, 230, 215), Sidebar = Color3.fromRGB(255, 185, 155), Content = Color3.fromRGB(255, 244, 235), Panel = Color3.fromRGB(255, 215, 195), Accent = Color3.fromRGB(245, 145, 115), AccentLight = Color3.fromRGB(255, 220, 205), Text = Color3.fromRGB(200, 95, 70) },
+    ["Midnight"]            = { Main = Color3.fromRGB(24, 26, 33), Sidebar = Color3.fromRGB(17, 19, 25), Content = Color3.fromRGB(31, 34, 42), Panel = Color3.fromRGB(45, 49, 60), Accent = Color3.fromRGB(130, 165, 255), AccentLight = Color3.fromRGB(55, 60, 74), Text = Color3.fromRGB(225, 229, 240), Outline = Color3.fromRGB(70, 76, 92) },
 }
 
 local VavilonUI = {
@@ -46,6 +47,8 @@ local VavilonUI = {
     CurrentTheme = "Baby Blue",
     SoundsEnabled = true,
     ConfigFolder = "VavilonConfigs",
+    TextOverride = nil,
+    AccentOverride = nil,
 }
 
 local themeHooks = {}   -- функции перерисовки при смене темы
@@ -61,8 +64,24 @@ local function darken(color, amount)
     )
 end
 
+local function withOutline(t)
+    if t.Outline then return t end
+    local copy = {}
+    for k, v in pairs(t) do copy[k] = v end
+    copy.Outline = darken(t.Text, 0.25)
+    return copy
+end
+
 local function theme()
-    return THEMES[VavilonUI.CurrentTheme] or THEMES["Baby Blue"]
+    local t = withOutline(THEMES[VavilonUI.CurrentTheme] or THEMES["Baby Blue"])
+    if VavilonUI.TextOverride or VavilonUI.AccentOverride then
+        local copy = {}
+        for k, v in pairs(t) do copy[k] = v end
+        if VavilonUI.TextOverride then copy.Text = VavilonUI.TextOverride end
+        if VavilonUI.AccentOverride then copy.Accent = VavilonUI.AccentOverride end
+        return copy
+    end
+    return t
 end
 
 local function inputColor()
@@ -1311,8 +1330,9 @@ function VavilonUI.SetTheme(name)
     local t = THEMES[name]
     if not t then return false end
     VavilonUI.CurrentTheme = name
+    local resolved = theme()
     for _, hookFn in ipairs(themeHooks) do
-        pcall(hookFn, t)
+        pcall(hookFn, resolved)
     end
     return true
 end
@@ -1365,10 +1385,7 @@ local win = VavilonUI.CreateWindow({
 -- ------------------------------------------------------------
 local main = win:AddTab("Main")
 
-main:AddSection("Как добавить свои функции")
-main:AddLabel("Это чистый UI без читов. Свои функции вставляй в места с меткой >>> ВСТАВЬ СЮДА <<< (Ctrl+F по файлу). Блок ниже — пустая заготовка-шаблон.", 16)
-
-main:AddSection("Шаблон-заготовка (пока ничего не делает)")
+main:AddSection("Мои настройки")
 
 -- ТОГГЛ (вкл/выкл) --------------------------------------------
 main:AddToggle("Заготовка: включить", My.FeatureEnabled, function(v)
@@ -2479,7 +2496,6 @@ skinTab:AddButton("Прослушать звук попадания", function()
     setStatus("Играю " .. id .. " — если тишина, этот id не грузится, выбери другой")
 end)
 
-skinTab:AddLabel("Хитсаунд играет, когда у другого игрока рядом (до 40 studs) уменьшается здоровье. Best-effort: сервер может не показывать чужое здоровье.", 16)
 
 skinTab:AddSection("Если скины не ставятся")
 
@@ -2519,7 +2535,6 @@ skinTab:AddButton("Прослушать выбранный звук", function()
     setStatus("Играю " .. id .. " — если тишина, этот id не грузится, выбери другой")
 end)
 
-skinTab:AddLabel("Видно только тебе. Если скин не применился — жми Debug и пришли скрин консоли.", 16)
 
 if LocalPlayer.Character then
     LocalPlayer.Character.ChildAdded:Connect(function(child)
@@ -2676,7 +2691,6 @@ end, "avatar:noaccessories").OnSet = function(v)
     setAvatarOption("NoAccessories", v)
 end
 
-avatarTab:AddLabel("Ничего не нарушает: изменения видны только тебе и сбрасываются при выключении.", 16)
 
 hookAvatarCharacter(LocalPlayer.Character)
 LocalPlayer.CharacterAdded:Connect(function(character)
@@ -2943,7 +2957,6 @@ end, "crosshair:image").OnSet = function(v)
     applyCrosshairLook()
 end
 
-crossTab:AddLabel("Прицел следует за мышкой. Видно только тебе. Картинка загрузится, только если Roblox разрешает этот ID.", 16)
 
 -- ------------------------------------------------------------
 -- 6) ВКЛАДКА THEME (15 тем) — готово, менять не нужно
@@ -2955,6 +2968,40 @@ for _, name in ipairs(VavilonUI:GetThemeList()) do
         VavilonUI.SetTheme(name)
     end)
 end
+
+themeTab:AddSection("Свои цвета шрифтов")
+
+local function themeHexToColor(hex)
+    local clean = tostring(hex or ""):gsub("#", "")
+    if #clean == 6 and clean:match("^[%x]+$") then
+        return Color3.fromRGB(
+            tonumber(clean:sub(1, 2), 16),
+            tonumber(clean:sub(3, 4), 16),
+            tonumber(clean:sub(5, 6), 16)
+        )
+    end
+    return nil
+end
+
+local function applyTextOverride(hex)
+    VavilonUI.TextOverride = themeHexToColor(hex)
+    VavilonUI.SetTheme(VavilonUI.CurrentTheme)
+end
+
+local function applyAccentOverride(hex)
+    VavilonUI.AccentOverride = themeHexToColor(hex)
+    VavilonUI.SetTheme(VavilonUI.CurrentTheme)
+end
+
+themeTab:AddColor("Цвет текста", "#FFFFFF", applyTextOverride, "theme:text_color").OnSet = applyTextOverride
+
+themeTab:AddColor("Цвет акцентов", "#FFFFFF", applyAccentOverride, "theme:accent_color").OnSet = applyAccentOverride
+
+themeTab:AddButton("Сбросить свои цвета", function()
+    VavilonUI.TextOverride = nil
+    VavilonUI.AccentOverride = nil
+    VavilonUI.SetTheme(VavilonUI.CurrentTheme)
+end)
 
 -- ------------------------------------------------------------
 -- 7) ВКЛАДКА CONFIGS — готово: Save/Load запоминает все
