@@ -364,7 +364,11 @@ function VavilonUI.CreateWindow(config)
     local function registerElement(element, configKey, getFn, setFn)
         element.configKey = configKey
         element.Get = getFn
-        element.Set = setFn
+        element.OnSet = nil
+        element.Set = function(v)
+            setFn(v)
+            if element.OnSet then pcall(element.OnSet, getFn()) end
+        end
         table.insert(window.Elements, element)
         return element
     end

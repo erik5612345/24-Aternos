@@ -364,7 +364,11 @@ function VavilonUI.CreateWindow(config)
     local function registerElement(element, configKey, getFn, setFn)
         element.configKey = configKey
         element.Get = getFn
-        element.Set = setFn
+        element.OnSet = nil
+        element.Set = function(v)
+            setFn(v)
+            if element.OnSet then pcall(element.OnSet, getFn()) end
+        end
         table.insert(window.Elements, element)
         return element
     end
@@ -1244,6 +1248,9 @@ end
 --  Создание окна, вкладок и контролов
 -- =============================================================
 
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
 local win = VavilonUI.CreateWindow({
     Title = "Vavilon",
     ToggleKey = "RightShift",
@@ -1252,20 +1259,52 @@ local win = VavilonUI.CreateWindow({
 -- Основная вкладка
 local main = win:AddTab("Main")
 
--- пример своих настроек:
-local mySpeed = 16
-main:AddSection("Мои настройки")
-main:AddSlider("Скорость", 16, 100, 1, 16, function(v)
-    mySpeed = v
+-- =============================================================
+--  Твои настройки: держи их в одной таблице
+-- =============================================================
+local My = {
+    FeatureEnabled = false,
+    FeatureValue = 50,
+    FeatureKey = "G",
+    FeatureMode = "Режим 1",
+}
+
+-- Toggle: v = true/false
+main:AddToggle("Включить мою функцию", My.FeatureEnabled, function(v)
+    My.FeatureEnabled = v
 end)
-main:AddToggle("Включить мою функцию", false, function(v)
-    print("Функция:", v)  -- тут твой код вкл/выкл
+
+-- Slider: v = число
+main:AddSlider("Значение функции", 16, 100, 1, My.FeatureValue, function(v)
+    My.FeatureValue = v
 end)
-main:AddKeybind("Клавиша функции", "G", function(key)
-    print("Назначена клавиша:", key)
+
+-- Keybind: key = имя клавиши ("G", "Q", "LeftShift"...)
+-- Само нажатие обрабатывать нужно самому (см. InputBegan ниже)
+main:AddKeybind("Клавиша функции", My.FeatureKey, function(key)
+    My.FeatureKey = key
 end)
-main:AddDropdown("Режим", { "Режим 1", "Режим 2", "Режим 3" }, "Режим 1", function(v)
-    print("Режим:", v)
+
+-- Dropdown: v = выбранный вариант
+main:AddDropdown("Режим", { "Режим 1", "Режим 2", "Режим 3" }, My.FeatureMode, function(v)
+    My.FeatureMode = v
+end)
+
+-- Нажатие назначенной клавиши (переключает функцию)
+UserInputService.InputBegan:Connect(function(input, gpe)
+    if gpe then return end
+    if input.UserInputType == Enum.UserInputType.Keyboard
+        and input.KeyCode.Name == My.FeatureKey then
+        My.FeatureEnabled = not My.FeatureEnabled
+        print("Функция переключена:", My.FeatureEnabled)
+    end
+end)
+
+-- Логика функции: обычный цикл, читающий таблицу My
+RunService.Heartbeat:Connect(function()
+    if My.FeatureEnabled then
+        -- твой код здесь; значения бери из My.FeatureValue / My.FeatureMode
+    end
 end)
 
 -- Вкладка с темами (все 15 тем)
@@ -1279,3 +1318,12 @@ end
 
 -- Вкладка конфигов (автоматически сохраняет/загружает все контролы)
 win:EnableConfigs()
+
+-- =============================================================
+--  OnSet: срабатывает при ЛЮБОМ изменении контрола, включая
+--  загрузку конфига (обычный callback — только при клике).
+--  Используй, если переменную нужно синхронизировать из конфига:
+--
+--  local el = main:AddToggle("X", false, nil)
+--  el.OnSet = function(v) My.FeatureEnabled = v end
+-- =============================================================
