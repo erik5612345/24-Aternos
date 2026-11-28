@@ -430,7 +430,10 @@ function VavilonUI.CreateWindow(config)
     function window:ShowTab(name)
         window._activeTab = name
         for n, page in pairs(window._pages) do
-            if n ~= name then page.Visible = false end
+            if n ~= name then
+                page.Visible = false
+                page.Position = UDim2.new(0, 0, 0, 0)
+            end
         end
         local newPage = window._pages[name]
         if newPage then
@@ -1140,6 +1143,12 @@ function VavilonUI.CreateWindow(config)
         layout.Padding = UDim.new(0, 6)
         layout.SortOrder = Enum.SortOrder.LayoutOrder
         layout.Parent = panel
+
+        local function syncCanvas()
+            panel.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 16)
+        end
+        syncCanvas()
+        layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(syncCanvas)
 
         window._meta[name] = { tab = tab, panel = panel, title = pageTitle }
         window._pages[name] = page
@@ -2465,7 +2474,10 @@ for _, gunName in ipairs(GUN_NAMES) do
     end
 end
 
-skinTab:AddSection("Кастомный звук выстрела")
+local soundTab = win:AddTab("Sound")
+
+soundTab:AddSection("Звук выстрела")
+soundTab:AddSection("Кастомный звук выстрела")
 
 local presetNames = {}
 for name in pairs(SHOOT_SOUND_PRESETS) do
@@ -2473,17 +2485,17 @@ for name in pairs(SHOOT_SOUND_PRESETS) do
 end
 table.sort(presetNames)
 
-skinTab:AddToggle("Свой звук выстрела", SkinState.CustomSoundEnabled, setCustomSoundEnabled, "skins:custom_sound_enabled").OnSet = setCustomSoundEnabled
+soundTab:AddToggle("Свой звук выстрела", SkinState.CustomSoundEnabled, setCustomSoundEnabled, "skins:custom_sound_enabled").OnSet = setCustomSoundEnabled
 
-skinTab:AddDropdown("Звук выстрела", presetNames, SkinState.CustomPreset, function(v)
+soundTab:AddDropdown("Звук выстрела", presetNames, SkinState.CustomPreset, function(v)
     setCustomPreset(v)
 end, "skins:sound_preset").OnSet = setCustomPreset
 
-skinTab:AddInput("Свой ID звука (для пункта \"Свой ID\")", "вставь id звука", "", setCustomSoundId, "skins:custom_sound_id").OnSet = setCustomSoundId
+soundTab:AddInput("Свой ID звука (для пункта \"Свой ID\")", "вставь id звука", "", setCustomSoundId, "skins:custom_sound_id").OnSet = setCustomSoundId
 
-skinTab:AddSection("Звук попадания (хитсаунд)")
+soundTab:AddSection("Звук попадания (хитсаунд)")
 
-skinTab:AddToggle("Свой звук попадания", SkinState.HitSoundEnabled, function(v)
+soundTab:AddToggle("Свой звук попадания", SkinState.HitSoundEnabled, function(v)
     SkinState.HitSoundEnabled = v
 end, "skins:hitsound_enabled").OnSet = function(v)
     SkinState.HitSoundEnabled = v
@@ -2495,19 +2507,19 @@ for name in pairs(HIT_SOUND_PRESETS) do
 end
 table.sort(hitPresetNames)
 
-skinTab:AddDropdown("Звук попадания", hitPresetNames, SkinState.HitPreset, function(v)
+soundTab:AddDropdown("Звук попадания", hitPresetNames, SkinState.HitPreset, function(v)
     SkinState.HitPreset = v
 end, "skins:hitsound_preset").OnSet = function(v)
     SkinState.HitPreset = v
 end
 
-skinTab:AddInput("Свой ID хитсаунда (для пункта \"Свой ID\")", "вставь id звука", "", function(v)
+soundTab:AddInput("Свой ID хитсаунда (для пункта \"Свой ID\")", "вставь id звука", "", function(v)
     SkinState.HitCustomId = tostring(v or "")
 end, "skins:hitsound_custom_id").OnSet = function(v)
     SkinState.HitCustomId = tostring(v or "")
 end
 
-skinTab:AddButton("Прослушать звук попадания", function()
+soundTab:AddButton("Прослушать звук попадания", function()
     local id = resolveHitSoundId()
     if not id then
         setStatus("Выбери звук попадания или вставь свой ID")
@@ -2523,7 +2535,7 @@ skinTab:AddButton("Прослушать звук попадания", function()
 end)
 
 
-skinTab:AddSection("Если скины не ставятся")
+skinTab:AddSection("Если скин не применился")
 
 skinTab:AddButton("Переприменить скины", function()
     local character = LocalPlayer.Character
