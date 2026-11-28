@@ -44,7 +44,7 @@ local THEMES = {
 
 local VavilonUI = {
     Themes = THEMES,
-    CurrentTheme = "Baby Blue",
+    CurrentTheme = "Midnight",
     SoundsEnabled = true,
     ConfigFolder = "VavilonConfigs",
     TextOverride = nil,
@@ -548,6 +548,10 @@ function VavilonUI.CreateWindow(config)
             thumb.Parent = container
             corner(thumb, 9)
 
+            local thumbScale = Instance.new("UIScale")
+            thumbScale.Scale = 1
+            thumbScale.Parent = thumb
+
             local element = { Value = value }
 
             local function render()
@@ -572,6 +576,8 @@ function VavilonUI.CreateWindow(config)
 
             container.MouseButton1Click:Connect(function()
                 playClick()
+                thumbScale.Scale = 1.25
+                tween(thumbScale, 0.14, { Scale = 1 }, Enum.EasingStyle.Back)
                 set(not value)
             end)
 
@@ -918,20 +924,39 @@ function VavilonUI.CreateWindow(config)
             btn.TextSize = 13
             btn.AutoButtonColor = false
             btn.Parent = panel
-            corner(btn, 6)
+            corner(btn, 8)
+
+            local btnGradient = Instance.new("UIGradient")
+            btnGradient.Rotation = 90
+            btnGradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(200, 200, 200))
+            btnGradient.Parent = btn
+
+            local btnStroke = Instance.new("UIStroke")
+            btnStroke.Thickness = 1
+            btnStroke.Transparency = 0.55
+            btnStroke.Color = theme().Outline
+            btnStroke.Parent = btn
+
+            local btnScale = Instance.new("UIScale")
+            btnScale.Scale = 1
+            btnScale.Parent = btn
 
             btn.MouseEnter:Connect(function()
                 tween(btn, 0.1, { BackgroundTransparency = 0.15 })
+                tween(btnScale, 0.12, { Scale = 1.02 })
                 playHover()
             end)
             btn.MouseLeave:Connect(function()
                 tween(btn, 0.1, { BackgroundTransparency = 0.35 })
+                tween(btnScale, 0.12, { Scale = 1 })
             end)
             btn.MouseButton1Down:Connect(function()
                 tween(btn, 0.06, { BackgroundTransparency = 0.05 })
+                tween(btnScale, 0.06, { Scale = 0.97 })
             end)
             btn.MouseButton1Up:Connect(function()
                 tween(btn, 0.08, { BackgroundTransparency = 0.15 })
+                tween(btnScale, 0.1, { Scale = 1.02 })
             end)
             btn.MouseButton1Click:Connect(function()
                 playClick()
@@ -942,6 +967,7 @@ function VavilonUI.CreateWindow(config)
                 if window.Destroyed then return end
                 btn.TextColor3 = t.Text
                 btn.BackgroundColor3 = inputColor()
+                btnStroke.Color = t.Outline
             end)
             return btn
         end
@@ -1994,12 +2020,11 @@ local function applyKnifeSkin(tool, skinName)
     else
         local rightHand = character:FindFirstChild("RightHand")
         local defaultPart = findDefaultPart(tool)
-        if defaultPart and copyAppearance(findTemplatePart(source), defaultPart) then
-            setStatus("НОЖ: " .. skinName .. " применён (текстура)")
-            return
-        end
         if not rightHand or not defaultPart then
-            warn("[Vavilon Skins] не найдена часть Default у " .. tool.Name)
+            if defaultPart and copyAppearance(findTemplatePart(source), defaultPart) then
+                setStatus("НОЖ: " .. skinName .. " применён (текстура)")
+                return
+            end
             setStatus(tool.Name .. ": нет части Default — жми Debug")
             return
         end
@@ -2050,7 +2075,9 @@ end
 local function getMeshName(tool, skinName)
     if not weaponSkinsModule then return nil end
     local baseName = tool.Name:gsub("%[", ""):gsub("%]", "")
-    local entry = weaponSkinsModule[tool.Name] or weaponSkinsModule["[" .. baseName .. "]"]
+    local entry = weaponSkinsModule[tool.Name]
+        or weaponSkinsModule[baseName]
+        or weaponSkinsModule["[" .. baseName .. "]"]
     if type(entry) ~= "table" then return nil end
     local meshName = entry[skinName] or entry[skinName:gsub("-", " ")] or entry[skinName:gsub("-", "")]
     if type(meshName) == "string" then return meshName end
@@ -2080,12 +2107,25 @@ local function getGunMesh(tool, skinName)
     end
     local s = norm(skinName)
     for _, child in ipairs(meshesFolder:GetChildren()) do
-        local n = norm(child.Name)
-        if n:find(s, 1, true) and meshMatches(child.Name, tool.Name) then
+        if norm(child.Name) == s then
             if child:IsA("MeshPart") then return child end
             for _, grand in ipairs(child:GetChildren()) do
                 if grand:IsA("MeshPart") then return grand end
             end
+        end
+    end
+    for _, child in ipairs(meshesFolder:GetChildren()) do
+        local n = norm(child.Name)
+        if n:find(s, 1, true) then
+            if child:IsA("MeshPart") then return child end
+            local best
+            for _, grand in ipairs(child:GetChildren()) do
+                if grand:IsA("MeshPart") then
+                    if meshMatches(grand.Name, tool.Name) then return grand end
+                    best = best or grand
+                end
+            end
+            if best then return best end
         end
     end
     return nil
@@ -2118,16 +2158,21 @@ local function getSkinShootId(toolName, skinName)
     return nil
 end
 
-local function wantedShootId(tool)
-    if SkinState.CustomSoundEnabled then
-        if SkinState.CustomPreset == "Свой ID" then
-            if SkinState.CustomSoundId ~= "" then return toSoundId(SkinState.CustomSoundId) end
-            return nil
-        end
-        local preset = SHOOT_SOUND_PRESETS[SkinState.CustomPreset]
-        if preset and preset ~= "" then return toSoundId(preset) end
+local function customShootOverrideId(tool)
+    if not SkinState.CustomSoundEnabled then return nil end
+    if SkinState.CustomPreset == "Свой ID" then
+        if SkinState.CustomSoundId ~= "" then return toSoundId(SkinState.CustomSoundId) end
         return nil
     end
+    if SkinState.CustomPreset == "Из игры (по скину)" then return nil end
+    local preset = SHOOT_SOUND_PRESETS[SkinState.CustomPreset]
+    if preset and preset ~= "" then return toSoundId(preset) end
+    return nil
+end
+
+local function wantedShootId(tool)
+    local custom = customShootOverrideId(tool)
+    if custom then return custom end
     local sel = SkinState.Selection["[" .. tool.Name .. "]"]
     if sel and sel ~= "Default" then
         local id = getSkinShootId(tool.Name, sel)
@@ -2209,11 +2254,17 @@ local function refreshShootSound(tool)
     st.soundList = collectShootSounds(tool)
     if not sound or not sound.Parent then return end
     if not st.defaultShootId then st.defaultShootId = sound.SoundId end
+    if st.defaultVolume == nil then st.defaultVolume = sound.Volume end
     local wanted = wantedShootId(tool)
     if wanted then
         sound.SoundId = wanted
     else
         sound.SoundId = st.defaultShootId or sound.SoundId
+    end
+    if customShootOverrideId(tool) then
+        sound.Volume = 0
+    elseif sound.Volume == 0 and st.defaultVolume then
+        sound.Volume = st.defaultVolume
     end
 end
 
@@ -2290,6 +2341,20 @@ local function applyToolSkins(tool)
         end
     end
     if not skin then return end
+    if not tool:GetAttribute("_vavilonSoundHooked") then
+        tool:SetAttribute("_vavilonSoundHooked", true)
+        tool.Activated:Connect(function()
+            local id = customShootOverrideId(tool)
+            if not id then return end
+            local s = Instance.new("Sound")
+            s.SoundId = id
+            s.Volume = 0.5
+            s.Parent = SoundService
+            s:Play()
+            s.Ended:Connect(function() s:Destroy() end)
+            task.delay(4, function() if s.Parent then s:Destroy() end end)
+        end)
+    end
     local sig = tool.Name .. ":" .. skin
     if tool:GetAttribute("_vavilonSkinSig") == sig then return end
     tool:SetAttribute("_vavilonSkinSig", sig)
@@ -2629,9 +2694,15 @@ task.spawn(function()
                             list = collectShootSounds(tool)
                             st.soundList = list
                         end
+                        local muted = customShootOverrideId(tool) ~= nil
                         for _, d in ipairs(list) do
-                            if d.Parent and d.SoundId ~= wanted then
-                                d.SoundId = wanted
+                            if d.Parent then
+                                if d.SoundId ~= wanted then
+                                    d.SoundId = wanted
+                                end
+                                if muted and d.Volume ~= 0 then
+                                    d.Volume = 0
+                                end
                             end
                         end
                     end
