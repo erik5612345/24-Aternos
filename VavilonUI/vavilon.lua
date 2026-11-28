@@ -245,16 +245,6 @@ function VavilonUI.CreateWindow(config)
     mainGradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(235, 235, 235))
     mainGradient.Parent = main
 
-    local shadow = Instance.new("Frame")
-    shadow.Name = "WindowShadow"
-    shadow.Size = UDim2.new(1, 28, 1, 28)
-    shadow.Position = main.Position
-    shadow.BackgroundColor3 = Color3.new(0, 0, 0)
-    shadow.BackgroundTransparency = 0.82
-    shadow.BorderSizePixel = 0
-    shadow.ZIndex = 0
-    shadow.Parent = screenGui
-    corner(shadow, 22)
 
     -- top bar (drag)
     local topBar = Instance.new("Frame")
@@ -365,7 +355,6 @@ function VavilonUI.CreateWindow(config)
                 if move.UserInputType ~= Enum.UserInputType.MouseMovement and move.UserInputType ~= Enum.UserInputType.Touch then return end
                 local delta = move.Position - dragStart
                 main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-                shadow.Position = main.Position
             end)
         end
     end)
