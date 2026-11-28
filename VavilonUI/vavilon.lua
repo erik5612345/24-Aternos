@@ -1566,6 +1566,12 @@ local SkinState = {
 
 local toolState = {}
 
+local skinStatusLabel
+local function setStatus(text)
+    print("[Vavilon Skins] " .. text)
+    if skinStatusLabel then skinStatusLabel.SetText(text) end
+end
+
 local function norm(s)
     return (tostring(s):lower():gsub(" ", ""))
 end
@@ -1577,12 +1583,17 @@ local function toSoundId(value)
 end
 
 local function findShootSound(tool)
+    local fallback
     for _, d in ipairs(tool:GetDescendants()) do
-        if d:IsA("Sound") and (d.Name == "Shoot" or d.Name == "ShootSound" or d.Name == "Fire") then
-            return d
+        if d:IsA("Sound") then
+            local dn = norm(d.Name)
+            if dn:find("shoot", 1, true) or dn:find("shot", 1, true) or dn:find("fire", 1, true) then
+                return d
+            end
+            fallback = fallback or d
         end
     end
-    return nil
+    return fallback
 end
 
 local function findDefaultPart(tool)
@@ -1798,6 +1809,7 @@ local function applyKnifeSkin(tool, skinName)
     local source = getKnifeModel(skinName)
     if not source then
         warn("[Vavilon Skins] модель скина ножа не найдена в SkinModules/Knives: " .. skinName)
+        setStatus("НОЖ: нет модели \"" .. skinName .. "\" в SkinModules/Knives")
         return
     end
 
@@ -1844,6 +1856,7 @@ local function applyKnifeSkin(tool, skinName)
         end
         if not defaultPart then
             warn("[Vavilon Skins] не найдена часть Default у " .. tool.Name)
+            setStatus(tool.Name .. ": нет части Default — жми Debug")
             return
         end
         local clone = source:Clone()
@@ -1854,6 +1867,7 @@ local function applyKnifeSkin(tool, skinName)
             st.hidden = hideToolParts(tool, clone)
         else
             warn("[Vavilon Skins] не удалось применить скин ножа: " .. skinName)
+            setStatus("НОЖ: не удалось применить \"" .. skinName .. "\"")
         end
     end
 end
@@ -1996,6 +2010,7 @@ local function applyGunSkin(tool, skinName)
             -- скин через текстуру
         else
             warn("[Vavilon Skins] меш скина не найден: " .. tool.Name .. " / " .. skinName)
+            setStatus(tool.Name .. ": нет меша \"" .. skinName .. "\" — жми Debug")
         end
     end
     refreshShootSound(tool)
@@ -2010,7 +2025,17 @@ local function applyToolSkins(tool)
         end)
     end
     local skin = SkinState.Selection["[" .. tool.Name .. "]"]
+    if not skin then
+        local nt = norm(tool.Name)
+        for key, value in pairs(SkinState.Selection) do
+            if norm(key) == nt or norm(key) == "[" .. nt .. "]" then
+                skin = value
+                break
+            end
+        end
+    end
     if not skin then return end
+    setStatus("Применяю к " .. tool.Name .. ": " .. skin)
     if tool.Name == "[Knife]" or norm(tool.Name) == "knife" then
         applyKnifeSkin(tool, skin)
     else
@@ -2140,6 +2165,8 @@ skinTab:AddSection("Скинчейнджер (визуал, только для 
 
 skinTab:AddToggle("Включить скинчейнджер", SkinState.Enabled, setSkinsEnabled, "skins:enabled").OnSet = setSkinsEnabled
 
+skinStatusLabel = skinTab:AddLabel("Статус: ожидание...", 16)
+
 skinTab:AddDropdown("Нож", KNIFE_SKINS, "Default", function(v)
     setSkinFor("[Knife]", v)
 end, "skin:[Knife]").OnSet = function(v)
@@ -2181,6 +2208,26 @@ skinTab:AddButton("Debug — вывести инфу в консоль (F9)", fu
     dumpDebug()
 end)
 
+skinTab:AddButton("Прослушать выбранный звук", function()
+    local id
+    if SkinState.CustomPreset == "Свой ID" then
+        if SkinState.CustomSoundId ~= "" then id = toSoundId(SkinState.CustomSoundId) end
+    elseif SHOOT_SOUND_PRESETS[SkinState.CustomPreset] and SHOOT_SOUND_PRESETS[SkinState.CustomPreset] ~= "" then
+        id = toSoundId(SHOOT_SOUND_PRESETS[SkinState.CustomPreset])
+    end
+    if not id then
+        setStatus("Сначала выбери звук в дропдауне или вставь свой ID")
+        return
+    end
+    local s = Instance.new("Sound")
+    s.SoundId = id
+    s.Parent = SoundService
+    s:Play()
+    s.Ended:Connect(function() s:Destroy() end)
+    task.delay(5, function() if s.Parent then s:Destroy() end end)
+    setStatus("Играю " .. id .. " — если тишина, этот id не грузится, выбери другой")
+end)
+
 skinTab:AddLabel("Видно только тебе. Если скин не применился — жми Debug и пришли скрин консоли.", 16)
 
 if LocalPlayer.Character then
@@ -2201,6 +2248,123 @@ LocalPlayer.CharacterAdded:Connect(function(character)
     if SkinState.Enabled then
         rescanSkins()
     end
+end)
+
+task.spawn(function()
+    local lastTools = ""
+    while true do
+        task.wait(2)
+        local character = LocalPlayer.Character
+        if character and SkinState.Enabled then
+            local names = {}
+            for _, tool in ipairs(character:GetChildren()) do
+                if tool:IsA("Tool") then
+                    table.insert(names, tool.Name)
+                end
+            end
+            local sig = table.concat(names, ",")
+            if sig ~= lastTools then
+                lastTools = sig
+                pcall(rescanSkins)
+            end
+        end
+    end
+end)
+
+-- ------------------------------------------------------------
+-- 5.8) ВКЛАДКА AVATAR — headless, korblox, убрать аксессуары.
+--      Чистый визуал у тебя на клиенте, ничего не нарушает.
+-- ------------------------------------------------------------
+local AvatarState = {
+    Headless = false,
+    Korblox = false,
+    NoAccessories = false,
+}
+
+local savedParts = {}
+local savedDecals = {}
+
+local function applyAvatarVisuals(character)
+    if not character then return end
+    local head = character:FindFirstChild("Head")
+    if head and head:IsA("BasePart") then
+        if savedParts[head] == nil then savedParts[head] = head.Transparency end
+        head.Transparency = AvatarState.Headless and 1 or savedParts[head]
+        for _, d in ipairs(head:GetChildren()) do
+            if d:IsA("Decal") then
+                if savedDecals[d] == nil then savedDecals[d] = d.Transparency end
+                d.Transparency = AvatarState.Headless and 1 or savedDecals[d]
+            end
+        end
+    end
+    for _, name in ipairs({ "LeftUpperLeg", "LeftLowerLeg", "LeftFoot" }) do
+        local p = character:FindFirstChild(name)
+        if p and p:IsA("BasePart") then
+            if savedParts[p] == nil then savedParts[p] = p.Transparency end
+            p.Transparency = AvatarState.Korblox and 1 or savedParts[p]
+        end
+    end
+    for _, acc in ipairs(character:GetChildren()) do
+        if acc:IsA("Accessory") then
+            local handle = acc:FindFirstChild("Handle")
+            if handle and handle:IsA("BasePart") then
+                if savedParts[handle] == nil then savedParts[handle] = handle.Transparency end
+                handle.Transparency = AvatarState.NoAccessories and 1 or savedParts[handle]
+            end
+        end
+    end
+end
+
+local function hookAvatarCharacter(character)
+    if not character or character:GetAttribute("_vavilonAvatarHooked") then return end
+    character:SetAttribute("_vavilonAvatarHooked", true)
+    character.ChildAdded:Connect(function(child)
+        if child:IsA("Accessory") or child.Name == "Head" then
+            task.defer(function() applyAvatarVisuals(character) end)
+        end
+    end)
+    local head = character:FindFirstChild("Head")
+    if head then
+        head.ChildAdded:Connect(function()
+            task.defer(function() applyAvatarVisuals(character) end)
+        end)
+    end
+    task.defer(applyAvatarVisuals, character)
+end
+
+local function setAvatarOption(key, v)
+    AvatarState[key] = v
+    applyAvatarVisuals(LocalPlayer.Character)
+end
+
+local avatarTab = win:AddTab("Avatar")
+
+avatarTab:AddSection("Аватар (визуал, только у тебя)")
+
+avatarTab:AddToggle("Headless (убрать голову)", AvatarState.Headless, function(v)
+    setAvatarOption("Headless", v)
+end, "avatar:headless").OnSet = function(v)
+    setAvatarOption("Headless", v)
+end
+
+avatarTab:AddToggle("Korblox (убрать левую ногу)", AvatarState.Korblox, function(v)
+    setAvatarOption("Korblox", v)
+end, "avatar:korblox").OnSet = function(v)
+    setAvatarOption("Korblox", v)
+end
+
+avatarTab:AddToggle("Убрать все аксессуары", AvatarState.NoAccessories, function(v)
+    setAvatarOption("NoAccessories", v)
+end, "avatar:noaccessories").OnSet = function(v)
+    setAvatarOption("NoAccessories", v)
+end
+
+avatarTab:AddLabel("Ничего не нарушает: изменения видны только тебе и сбрасываются при выключении.", 16)
+
+hookAvatarCharacter(LocalPlayer.Character)
+LocalPlayer.CharacterAdded:Connect(function(character)
+    task.wait(0.5)
+    hookAvatarCharacter(character)
 end)
 
 -- ------------------------------------------------------------
