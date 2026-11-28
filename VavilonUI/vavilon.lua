@@ -215,6 +215,28 @@ function VavilonUI.CreateWindow(config)
     windowScale.Scale = 1
     windowScale.Parent = main
 
+    local mainStroke = Instance.new("UIStroke")
+    mainStroke.Thickness = 1.5
+    mainStroke.Transparency = 0.3
+    mainStroke.Color = theme().Outline
+    mainStroke.Parent = main
+
+    local mainGradient = Instance.new("UIGradient")
+    mainGradient.Rotation = 90
+    mainGradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(235, 235, 235))
+    mainGradient.Parent = main
+
+    local shadow = Instance.new("Frame")
+    shadow.Name = "WindowShadow"
+    shadow.Size = UDim2.new(1, 28, 1, 28)
+    shadow.Position = main.Position
+    shadow.BackgroundColor3 = Color3.new(0, 0, 0)
+    shadow.BackgroundTransparency = 0.82
+    shadow.BorderSizePixel = 0
+    shadow.ZIndex = 0
+    shadow.Parent = screenGui
+    corner(shadow, 22)
+
     -- top bar (drag)
     local topBar = Instance.new("Frame")
     topBar.Name = "TopBar"
@@ -234,6 +256,32 @@ function VavilonUI.CreateWindow(config)
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.ZIndex = 51
     title.Parent = topBar
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Name = "CloseButton"
+    closeBtn.Size = UDim2.new(0, 30, 0, 30)
+    closeBtn.Position = UDim2.new(1, -40, 0, 6)
+    closeBtn.BackgroundColor3 = theme().Panel
+    closeBtn.BackgroundTransparency = 0.2
+    closeBtn.Text = "✕"
+    closeBtn.TextColor3 = theme().Text
+    closeBtn.Font = Enum.Font.GothamBold
+    closeBtn.TextSize = 14
+    closeBtn.AutoButtonColor = false
+    closeBtn.ZIndex = 51
+    closeBtn.Parent = topBar
+    corner(closeBtn, 8)
+    closeBtn.MouseEnter:Connect(function()
+        tween(closeBtn, 0.1, { BackgroundTransparency = 0 })
+        playHover()
+    end)
+    closeBtn.MouseLeave:Connect(function()
+        tween(closeBtn, 0.1, { BackgroundTransparency = 0.2 })
+    end)
+    closeBtn.MouseButton1Click:Connect(function()
+        playClick()
+        window:SetVisible(false)
+    end)
 
     -- sidebar
     local sidebar = Instance.new("Frame")
@@ -278,6 +326,7 @@ function VavilonUI.CreateWindow(config)
     pageHolder.Size = UDim2.new(1, -26, 1, -58)
     pageHolder.Position = UDim2.new(0, 13, 0, 48)
     pageHolder.BackgroundTransparency = 1
+    pageHolder.ClipsDescendants = true
     pageHolder.Parent = content
 
     window._gui = screenGui
@@ -297,6 +346,7 @@ function VavilonUI.CreateWindow(config)
                 if move.UserInputType ~= Enum.UserInputType.MouseMovement and move.UserInputType ~= Enum.UserInputType.Touch then return end
                 local delta = move.Position - dragStart
                 main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+                shadow.Position = main.Position
             end)
         end
     end)
@@ -322,6 +372,9 @@ function VavilonUI.CreateWindow(config)
         sidebar.BackgroundColor3 = t.Sidebar
         content.BackgroundColor3 = t.Content
         title.TextColor3 = t.Accent
+        mainStroke.Color = t.Outline
+        closeBtn.BackgroundColor3 = t.Panel
+        closeBtn.TextColor3 = t.Text
         tabHolder.ScrollBarImageColor3 = t.Accent
         for name, btn in pairs(window._tabButtons) do
             local page = window._pages[name]
@@ -361,7 +414,11 @@ function VavilonUI.CreateWindow(config)
             if n ~= name then page.Visible = false end
         end
         local newPage = window._pages[name]
-        if newPage then newPage.Visible = true end
+        if newPage then
+            newPage.Visible = true
+            newPage.Position = UDim2.new(0, 26, 0, 0)
+            tween(newPage, 0.18, { Position = UDim2.new(0, 0, 0, 0) })
+        end
         local t = theme()
         for n, btn in pairs(window._tabButtons) do
             local selected = (n == name)
@@ -475,7 +532,7 @@ function VavilonUI.CreateWindow(config)
                 local t = theme()
                 container.BackgroundColor3 = value and t.Accent or Color3.fromRGB(200, 200, 210)
                 container.BackgroundTransparency = value and 0.3 or 0.4
-                thumb.Position = value and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+                tween(thumb, 0.15, { Position = value and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9) })
             end
 
             addThemeHook(function(t)
@@ -847,6 +904,12 @@ function VavilonUI.CreateWindow(config)
             end)
             btn.MouseLeave:Connect(function()
                 tween(btn, 0.1, { BackgroundTransparency = 0.35 })
+            end)
+            btn.MouseButton1Down:Connect(function()
+                tween(btn, 0.06, { BackgroundTransparency = 0.05 })
+            end)
+            btn.MouseButton1Up:Connect(function()
+                tween(btn, 0.08, { BackgroundTransparency = 0.15 })
             end)
             btn.MouseButton1Click:Connect(function()
                 playClick()
@@ -1519,11 +1582,26 @@ local GUN_SKINS = {
 }
 
 local SHOOT_SOUND_PRESETS = {
+    ["Из игры (по скину)"] = "",
+    ["Ping"] = "rbxasset://sounds/electronicpingshort.wav",
+    ["Snap"] = "rbxasset://sounds/snap.mp3",
+    ["Bass"] = "rbxasset://sounds/bass.mp3",
+    ["Swoosh"] = "rbxasset://sounds/swoosh.wav",
+    ["Splash"] = "rbxasset://sounds/impact_water.mp3",
+    ["Uuhhh"] = "rbxasset://sounds/uuhhh.mp3",
     ["Bubble Pop"] = "132948338000932",
     ["Bubble"] = "7322736504",
+    ["Cartoon Pop"] = "2375539277",
+    ["Свой ID"] = "",
+}
+
+local HIT_SOUND_PRESETS = {
     ["Bubble Pop Hitsound"] = "119697580657161",
     ["Cartoon Pop"] = "2375539277",
-    ["Cartoon Bubble"] = "5852470908",
+    ["Ping"] = "rbxasset://sounds/electronicpingshort.wav",
+    ["Snap"] = "rbxasset://sounds/snap.mp3",
+    ["Splash"] = "rbxasset://sounds/impact_water.mp3",
+    ["Swoosh"] = "rbxasset://sounds/swoosh.wav",
     ["Свой ID"] = "",
 }
 
@@ -1562,7 +1640,10 @@ local SkinState = {
     Selection = {},
     CustomSoundEnabled = false,
     CustomSoundId = "",
-    CustomPreset = "Bubble Pop",
+    CustomPreset = "Из игры (по скину)",
+    HitSoundEnabled = false,
+    HitPreset = "Bubble Pop Hitsound",
+    HitCustomId = "",
 }
 
 local toolState = {}
@@ -1624,8 +1705,9 @@ local function hideToolParts(tool, keep)
                 skip = true
             end
             if not skip then
-                saved[p] = p.Transparency
+                saved[p] = { T = p.Transparency, L = p.LocalTransparencyModifier }
                 p.Transparency = 1
+                p.LocalTransparencyModifier = 1
             end
         end
     end
@@ -1633,8 +1715,11 @@ local function hideToolParts(tool, keep)
 end
 
 local function restoreParts(hidden)
-    for p, transparency in pairs(hidden) do
-        if p and p.Parent then p.Transparency = transparency end
+    for p, saved in pairs(hidden) do
+        if p and p.Parent then
+            p.Transparency = saved.T
+            p.LocalTransparencyModifier = saved.L
+        end
     end
 end
 
@@ -1769,6 +1854,8 @@ local function weldSkinToAnchor(st, clone, anchor, offset)
             for _, p in ipairs(clone:GetDescendants()) do
                 if p:IsA("BasePart") then
                     p.CanCollide = false
+                    p.CanQuery = false
+                    p.CanTouch = false
                     p.Massless = true
                     p.Anchored = false
                     local weld = Instance.new("Weld")
@@ -1786,6 +1873,8 @@ local function weldSkinToAnchor(st, clone, anchor, offset)
         end
     elseif clone:IsA("BasePart") then
         clone.CanCollide = false
+        clone.CanQuery = false
+        clone.CanTouch = false
         clone.Massless = true
         clone.Anchored = false
         clone.Parent = anchor
@@ -1831,6 +1920,8 @@ local function applyKnifeSkin(tool, skinName)
         anchor.Name = "Handle.R"
         anchor.Transparency = 1
         anchor.CanCollide = false
+        anchor.CanQuery = false
+        anchor.CanTouch = false
         anchor.Anchored = false
         anchor.Massless = true
         anchor.Size = Vector3.new(0.001, 0.001, 0.001)
@@ -1869,6 +1960,8 @@ local function applyKnifeSkin(tool, skinName)
         anchor.Name = "Handle.R"
         anchor.Transparency = 1
         anchor.CanCollide = false
+        anchor.CanQuery = false
+        anchor.CanTouch = false
         anchor.Anchored = false
         anchor.Massless = true
         anchor.Size = Vector3.new(0.001, 0.001, 0.001)
@@ -1992,6 +2085,71 @@ local function wantedShootId(tool)
     return nil
 end
 
+local function resolveHitSoundId()
+    if SkinState.HitPreset == "Свой ID" then
+        if SkinState.HitCustomId ~= "" then return toSoundId(SkinState.HitCustomId) end
+        return nil
+    end
+    local preset = HIT_SOUND_PRESETS[SkinState.HitPreset]
+    if preset and preset ~= "" then return toSoundId(preset) end
+    return nil
+end
+
+local function wantedHitId()
+    if not SkinState.HitSoundEnabled then return nil end
+    return resolveHitSoundId()
+end
+
+local function playHitSound()
+    local id = wantedHitId()
+    if not id then return end
+    local sound = Instance.new("Sound")
+    sound.SoundId = id
+    sound.Volume = 0.6
+    sound.Parent = SoundService
+    sound:Play()
+    sound.Ended:Connect(function() sound:Destroy() end)
+    task.delay(4, function()
+        if sound.Parent then sound:Destroy() end
+    end)
+end
+
+local lastHealth = {}
+
+local function watchHumanoid(character)
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not humanoid or lastHealth[humanoid] ~= nil then return end
+    lastHealth[humanoid] = humanoid.Health
+    humanoid.HealthChanged:Connect(function(health)
+        local previous = lastHealth[humanoid]
+        lastHealth[humanoid] = health
+        if previous == nil or health >= previous or not SkinState.HitSoundEnabled then return end
+        local myCharacter = LocalPlayer.Character
+        local myRoot = myCharacter and myCharacter:FindFirstChild("HumanoidRootPart")
+        local theirRoot = character:FindFirstChild("HumanoidRootPart")
+        if myRoot and theirRoot and (theirRoot.Position - myRoot.Position).Magnitude <= 40 then
+            playHitSound()
+        end
+    end)
+    humanoid.Destroying:Connect(function()
+        lastHealth[humanoid] = nil
+    end)
+end
+
+local function watchPlayer(player)
+    if player == LocalPlayer then return end
+    if player.Character then watchHumanoid(player.Character) end
+    player.CharacterAdded:Connect(function(character)
+        task.wait(0.5)
+        watchHumanoid(character)
+    end)
+end
+
+for _, player in ipairs(Players:GetPlayers()) do
+    watchPlayer(player)
+end
+Players.PlayerAdded:Connect(watchPlayer)
+
 local function refreshShootSound(tool)
     local st = toolState[tool]
     if not st then return end
@@ -2019,6 +2177,8 @@ local function applyGunSkin(tool, skinName)
             local clone = source:Clone()
             clone.Anchored = false
             clone.CanCollide = false
+            clone.CanQuery = false
+            clone.CanTouch = false
             clone.Massless = true
             clone.Name = "_skinclone"
             clone:SetAttribute("_skinclone", true)
@@ -2278,6 +2438,49 @@ end, "skins:sound_preset").OnSet = setCustomPreset
 
 skinTab:AddInput("Свой ID звука (для пункта \"Свой ID\")", "вставь id звука", "", setCustomSoundId, "skins:custom_sound_id").OnSet = setCustomSoundId
 
+skinTab:AddSection("Звук попадания (хитсаунд)")
+
+skinTab:AddToggle("Свой звук попадания", SkinState.HitSoundEnabled, function(v)
+    SkinState.HitSoundEnabled = v
+end, "skins:hitsound_enabled").OnSet = function(v)
+    SkinState.HitSoundEnabled = v
+end
+
+local hitPresetNames = {}
+for name in pairs(HIT_SOUND_PRESETS) do
+    table.insert(hitPresetNames, name)
+end
+table.sort(hitPresetNames)
+
+skinTab:AddDropdown("Звук попадания", hitPresetNames, SkinState.HitPreset, function(v)
+    SkinState.HitPreset = v
+end, "skins:hitsound_preset").OnSet = function(v)
+    SkinState.HitPreset = v
+end
+
+skinTab:AddInput("Свой ID хитсаунда (для пункта \"Свой ID\")", "вставь id звука", "", function(v)
+    SkinState.HitCustomId = tostring(v or "")
+end, "skins:hitsound_custom_id").OnSet = function(v)
+    SkinState.HitCustomId = tostring(v or "")
+end
+
+skinTab:AddButton("Прослушать звук попадания", function()
+    local id = resolveHitSoundId()
+    if not id then
+        setStatus("Выбери звук попадания или вставь свой ID")
+        return
+    end
+    local s = Instance.new("Sound")
+    s.SoundId = id
+    s.Parent = SoundService
+    s:Play()
+    s.Ended:Connect(function() s:Destroy() end)
+    task.delay(5, function() if s.Parent then s:Destroy() end end)
+    setStatus("Играю " .. id .. " — если тишина, этот id не грузится, выбери другой")
+end)
+
+skinTab:AddLabel("Хитсаунд играет, когда у другого игрока рядом (до 40 studs) уменьшается здоровье. Best-effort: сервер может не показывать чужое здоровье.", 16)
+
 skinTab:AddSection("Если скины не ставятся")
 
 skinTab:AddButton("Переприменить скины", function()
@@ -2480,6 +2683,267 @@ LocalPlayer.CharacterAdded:Connect(function(character)
     task.wait(0.5)
     hookAvatarCharacter(character)
 end)
+
+-- ------------------------------------------------------------
+-- 5.9) КАСТОМНЫЙ ПРИЦЕЛ — только визуал у тебя на экране.
+-- ------------------------------------------------------------
+local CrosshairState = {
+    Enabled = false,
+    HideDefault = false,
+    Color = "#00FF88",
+    Size = 10,
+    Gap = 4,
+    Thickness = 2,
+    Dot = true,
+    ImageId = "",
+}
+
+local crosshairGui, crosshairFrame, crosshairDot, crosshairImage
+local crosshairLines = {}
+local crosshairVisibility = {}
+local applyCrosshairLook
+
+local function parseHexColor(hex)
+    local clean = tostring(hex or ""):gsub("#", "")
+    if #clean == 6 and clean:match("^[%x]+$") then
+        return Color3.fromRGB(
+            tonumber(clean:sub(1, 2), 16),
+            tonumber(clean:sub(3, 4), 16),
+            tonumber(clean:sub(5, 6), 16)
+        )
+    end
+    return Color3.fromRGB(0, 255, 136)
+end
+
+local function guiHolder()
+    local ok, holder = pcall(function()
+        if gethui then return gethui() end
+        return nil
+    end)
+    if ok and holder then return holder end
+    local coreGui = game:GetService("CoreGui")
+    local canUse = pcall(function()
+        local probe = Instance.new("Folder")
+        probe.Parent = coreGui
+        probe:Destroy()
+    end)
+    if canUse then return coreGui end
+    return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+applyCrosshairLook = function()
+    if not crosshairFrame then return end
+    local color = parseHexColor(CrosshairState.Color)
+    local size = math.clamp(math.floor(tonumber(CrosshairState.Size) or 10), 1, 60)
+    local gap = math.clamp(math.floor(tonumber(CrosshairState.Gap) or 4), 0, 60)
+    local thickness = math.clamp(math.floor(tonumber(CrosshairState.Thickness) or 2), 1, 20)
+    local imageId = tostring(CrosshairState.ImageId or "")
+    local hasImage = imageId ~= ""
+    if hasImage and not imageId:find("rbxasset", 1, true) then
+        imageId = "rbxassetid://" .. imageId
+    end
+    crosshairImage.Visible = hasImage
+    if hasImage then
+        crosshairImage.Image = imageId
+        crosshairImage.Size = UDim2.fromOffset(size * 4, size * 4)
+    end
+    crosshairLines[1].Size = UDim2.fromOffset(size, thickness)
+    crosshairLines[1].Position = UDim2.new(0.5, gap, 0.5, -thickness / 2)
+    crosshairLines[2].Size = UDim2.fromOffset(size, thickness)
+    crosshairLines[2].Position = UDim2.new(0.5, -gap - size, 0.5, -thickness / 2)
+    crosshairLines[3].Size = UDim2.fromOffset(thickness, size)
+    crosshairLines[3].Position = UDim2.new(0.5, -thickness / 2, 0.5, -gap - size)
+    crosshairLines[4].Size = UDim2.fromOffset(thickness, size)
+    crosshairLines[4].Position = UDim2.new(0.5, -thickness / 2, 0.5, gap)
+    for _, line in ipairs(crosshairLines) do
+        line.Visible = not hasImage
+        line.BackgroundColor3 = color
+    end
+    crosshairDot.Visible = CrosshairState.Dot and not hasImage
+    crosshairDot.Size = UDim2.fromOffset(thickness, thickness)
+    crosshairDot.Position = UDim2.new(0.5, -thickness / 2, 0.5, -thickness / 2)
+    crosshairDot.BackgroundColor3 = color
+end
+
+local function buildCrosshair()
+    if crosshairGui then return end
+    local ok, gui = pcall(function()
+        local g = Instance.new("ScreenGui")
+        g.Name = "_vavilon_crosshair"
+        g.ResetOnSpawn = false
+        g.IgnoreGuiInset = true
+        g.DisplayOrder = 999
+        g.Parent = guiHolder()
+        return g
+    end)
+    if not ok or not gui then return end
+    crosshairGui = gui
+
+    crosshairFrame = Instance.new("Frame")
+    crosshairFrame.Size = UDim2.fromOffset(1, 1)
+    crosshairFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+    crosshairFrame.BackgroundTransparency = 1
+    crosshairFrame.Parent = crosshairGui
+
+    crosshairImage = Instance.new("ImageLabel")
+    crosshairImage.AnchorPoint = Vector2.new(0.5, 0.5)
+    crosshairImage.Position = UDim2.new(0.5, 0, 0.5, 0)
+    crosshairImage.BackgroundTransparency = 1
+    crosshairImage.Visible = false
+    crosshairImage.Parent = crosshairFrame
+
+    for i = 1, 4 do
+        local line = Instance.new("Frame")
+        line.BorderSizePixel = 0
+        line.BackgroundColor3 = parseHexColor(CrosshairState.Color)
+        line.Parent = crosshairFrame
+        crosshairLines[i] = line
+    end
+
+    crosshairDot = Instance.new("Frame")
+    crosshairDot.BorderSizePixel = 0
+    crosshairDot.BackgroundColor3 = parseHexColor(CrosshairState.Color)
+    crosshairDot.Parent = crosshairFrame
+
+    applyCrosshairLook()
+end
+
+local function updateCrosshair()
+    if not crosshairGui then return end
+    crosshairGui.Enabled = CrosshairState.Enabled and true or false
+    if not CrosshairState.Enabled then return end
+    local mouse = LocalPlayer:GetMouse()
+    local inset = game:GetService("GuiService"):GetGuiInset()
+    crosshairFrame.Position = UDim2.fromOffset(mouse.X, mouse.Y + inset.Y)
+end
+
+RunService.RenderStepped:Connect(updateCrosshair)
+
+local function isCrosshairNamed(name)
+    local n = norm(name)
+    return n:find("crosshair", 1, true) ~= nil or n:find("reticle", 1, true) ~= nil
+end
+
+local function sweepDefaultCrosshair(hide)
+    local holders = {}
+    local ok, coreGui = pcall(function() return game:GetService("CoreGui") end)
+    if ok and coreGui then table.insert(holders, coreGui) end
+    local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+    if playerGui then table.insert(holders, playerGui) end
+    for _, holder in ipairs(holders) do
+        local okSweep, descendants = pcall(function() return holder:GetDescendants() end)
+        if okSweep then
+            for _, d in ipairs(descendants) do
+                if d:IsA("GuiObject") and isCrosshairNamed(d.Name) then
+                    if hide then
+                        if crosshairVisibility[d] == nil then
+                            crosshairVisibility[d] = d.Visible
+                        end
+                        d.Visible = false
+                    elseif crosshairVisibility[d] ~= nil then
+                        d.Visible = crosshairVisibility[d]
+                        crosshairVisibility[d] = nil
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function setCrosshairEnabled(v)
+    CrosshairState.Enabled = v
+    if v and not crosshairGui then
+        buildCrosshair()
+    end
+    if crosshairGui then
+        crosshairGui.Enabled = v
+        updateCrosshair()
+    end
+end
+
+local function setHideDefaultCrosshair(v)
+    CrosshairState.HideDefault = v
+    if v then
+        pcall(sweepDefaultCrosshair, true)
+    else
+        pcall(sweepDefaultCrosshair, false)
+    end
+end
+
+task.spawn(function()
+    while true do
+        task.wait(0.5)
+        if CrosshairState.HideDefault then
+            pcall(sweepDefaultCrosshair, true)
+        end
+    end
+end)
+
+local crossTab = win:AddTab("Crosshair")
+
+crossTab:AddSection("Кастомный прицел (только визуал)")
+
+crossTab:AddToggle("Включить кастомный прицел", CrosshairState.Enabled, function(v)
+    setCrosshairEnabled(v)
+end, "crosshair:enabled").OnSet = function(v)
+    setCrosshairEnabled(v)
+end
+
+crossTab:AddToggle("Убрать прицел Da Hood", CrosshairState.HideDefault, function(v)
+    setHideDefaultCrosshair(v)
+end, "crosshair:hide_default").OnSet = function(v)
+    setHideDefaultCrosshair(v)
+end
+
+crossTab:AddColor("Цвет прицела", CrosshairState.Color, function(hex)
+    CrosshairState.Color = hex
+    applyCrosshairLook()
+end, "crosshair:color").OnSet = function(hex)
+    CrosshairState.Color = hex
+    applyCrosshairLook()
+end
+
+crossTab:AddSlider("Размер линий", 1, 40, 1, CrosshairState.Size, function(v)
+    CrosshairState.Size = v
+    applyCrosshairLook()
+end, "crosshair:size").OnSet = function(v)
+    CrosshairState.Size = v
+    applyCrosshairLook()
+end
+
+crossTab:AddSlider("Отступ от центра", 0, 30, 1, CrosshairState.Gap, function(v)
+    CrosshairState.Gap = v
+    applyCrosshairLook()
+end, "crosshair:gap").OnSet = function(v)
+    CrosshairState.Gap = v
+    applyCrosshairLook()
+end
+
+crossTab:AddSlider("Толщина", 1, 10, 1, CrosshairState.Thickness, function(v)
+    CrosshairState.Thickness = v
+    applyCrosshairLook()
+end, "crosshair:thickness").OnSet = function(v)
+    CrosshairState.Thickness = v
+    applyCrosshairLook()
+end
+
+crossTab:AddToggle("Точка в центре", CrosshairState.Dot, function(v)
+    CrosshairState.Dot = v
+    applyCrosshairLook()
+end, "crosshair:dot").OnSet = function(v)
+    CrosshairState.Dot = v
+    applyCrosshairLook()
+end
+
+crossTab:AddInput("Картинка прицела по ID (необязательно)", "id картинки, оставь пустым чтобы убрать", "", function(v)
+    CrosshairState.ImageId = tostring(v or "")
+    applyCrosshairLook()
+end, "crosshair:image").OnSet = function(v)
+    CrosshairState.ImageId = tostring(v or "")
+    applyCrosshairLook()
+end
+
+crossTab:AddLabel("Прицел следует за мышкой. Видно только тебе. Картинка загрузится, только если Roblox разрешает этот ID.", 16)
 
 -- ------------------------------------------------------------
 -- 6) ВКЛАДКА THEME (15 тем) — готово, менять не нужно
