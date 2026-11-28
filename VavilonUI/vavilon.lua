@@ -1301,10 +1301,14 @@ local win = VavilonUI.CreateWindow({
 --    и поменяй текст/названия.
 -- ------------------------------------------------------------
 local main = win:AddTab("Main")
-main:AddSection("Мои настройки")
+
+main:AddSection("Как добавить свои функции")
+main:AddLabel("Это чистый UI без читов. Свои функции вставляй в места с меткой >>> ВСТАВЬ СЮДА <<< (Ctrl+F по файлу). Блок ниже — пустая заготовка-шаблон.", 16)
+
+main:AddSection("Шаблон-заготовка (пока ничего не делает)")
 
 -- ТОГГЛ (вкл/выкл) --------------------------------------------
-main:AddToggle("Включить мою функцию", My.FeatureEnabled, function(v)
+main:AddToggle("Заготовка: включить", My.FeatureEnabled, function(v)
     My.FeatureEnabled = v
     if v then
         -- >>> ВСТАВЬ СЮДА: код ВКЛЮЧЕНИЯ функции <<<
@@ -1314,24 +1318,24 @@ main:AddToggle("Включить мою функцию", My.FeatureEnabled, func
 end)
 
 -- СЛАЙДЕР (число) ----------------------------------------------
-main:AddSlider("Значение функции", 16, 100, 1, My.FeatureValue, function(v)
+main:AddSlider("Заготовка: значение", 16, 100, 1, My.FeatureValue, function(v)
     My.FeatureValue = v
     -- >>> ВСТАВЬ СЮДА: реакция на изменение значения <<<
 end)
 
 -- КЕЙБИНД (клавиша активации) ----------------------------------
-main:AddKeybind("Клавиша функции", My.FeatureKey, function(key)
+main:AddKeybind("Заготовка: клавиша", My.FeatureKey, function(key)
     My.FeatureKey = key
 end)
 
 -- ДРОПДАУН (выбор варианта) ------------------------------------
-main:AddDropdown("Режим", { "Режим 1", "Режим 2", "Режим 3" }, My.FeatureMode, function(v)
+main:AddDropdown("Заготовка: режим", { "Режим 1", "Режим 2", "Режим 3" }, My.FeatureMode, function(v)
     My.FeatureMode = v
     -- >>> ВСТАВЬ СЮДА: реакцию на смену режима <<<
 end)
 
 -- КНОПКА (разовое действие) ------------------------------------
-main:AddButton("Моя кнопка", function()
+main:AddButton("Заготовка: кнопка", function()
     -- >>> ВСТАВЬ СЮДА: действие по нажатию кнопки <<<
 end)
 
@@ -1408,8 +1412,37 @@ end)
 
 atmTab:AddSection("Время суток")
 
+local timeLock = false
+local timeTarget = 12
+
+local function applyTimeAttribute()
+    pcall(function()
+        if timeLock then
+            Lighting:SetAttribute("DayTimeValue", timeTarget)
+        else
+            Lighting:SetAttribute("DayTimeValue", nil)
+        end
+    end)
+end
+
 atmTab:AddSlider("Время (часы)", 0, 24, 0.1, 12, function(v)
+    timeTarget = v
     Lighting.ClockTime = v
+    if timeLock then applyTimeAttribute() end
+end)
+
+atmTab:AddToggle("Зафиксировать время", false, function(v)
+    timeLock = v
+    applyTimeAttribute()
+end, "atm:timelock").OnSet = function(v)
+    timeLock = v
+    applyTimeAttribute()
+end
+
+RunService.Heartbeat:Connect(function()
+    if timeLock and math.abs(Lighting.ClockTime - timeTarget) > 0.01 then
+        Lighting.ClockTime = timeTarget
+    end
 end)
 
 -- ------------------------------------------------------------
@@ -1457,9 +1490,8 @@ end)
 -- 5.7) ВКЛАДКА SKINS — скинчейнджер и кастомные звуки выстрелов.
 --      ЧИСТАЯ КОСМЕТИКА: меняется только визуал и звук У ТЕБЯ
 --      на клиенте. Никаких ремоутов не вызывается — сервер и
---      другие игроки этого не видят, правил игры не касается.
---      Скины подгружаются из ReplicatedStorage самой игры
---      (SkinModules / SkinAssets).
+--      другие игроки этого не видят. Скины подгружаются из
+--      ReplicatedStorage самой игры (SkinModules / SkinAssets).
 -- ------------------------------------------------------------
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -1484,6 +1516,15 @@ local GUN_NAMES = {
 local GUN_SKINS = {
     "Default", "Valentine", "Galaxy", "Luck", "Inferno", "Red Hot",
     "Christmas Wrap", "Golden Age", "Electric", "Golden", "Shadow",
+}
+
+local SHOOT_SOUND_PRESETS = {
+    ["Bubble Pop"] = "132948338000932",
+    ["Bubble"] = "7322736504",
+    ["Bubble Pop Hitsound"] = "119697580657161",
+    ["Cartoon Pop"] = "2375539277",
+    ["Cartoon Bubble"] = "5852470908",
+    ["Свой ID"] = "",
 }
 
 local KNIFE_ANIMS = {
@@ -1520,12 +1561,13 @@ local SkinState = {
     Selection = {},
     CustomSoundEnabled = false,
     CustomSoundId = "",
+    CustomPreset = "Bubble Pop",
 }
 
 local toolState = {}
 
 local function norm(s)
-    return tostring(s):lower():gsub(" ", "")
+    return (tostring(s):lower():gsub(" ", ""))
 end
 
 local function toSoundId(value)
@@ -1538,6 +1580,22 @@ local function findShootSound(tool)
     for _, d in ipairs(tool:GetDescendants()) do
         if d:IsA("Sound") and (d.Name == "Shoot" or d.Name == "ShootSound" or d.Name == "Fire") then
             return d
+        end
+    end
+    return nil
+end
+
+local function findDefaultPart(tool)
+    local d = tool:FindFirstChild("Default")
+    if d and d:IsA("BasePart") then return d end
+    if d then
+        for _, p in ipairs(d:GetDescendants()) do
+            if p:IsA("BasePart") then return p end
+        end
+    end
+    for _, p in ipairs(tool:GetChildren()) do
+        if p:IsA("BasePart") and p.Name ~= "Handle.R" and p:GetAttribute("_skinclone") ~= true then
+            return p
         end
     end
     return nil
@@ -1610,6 +1668,37 @@ local function getKnifeModel(skinName)
     return nil
 end
 
+local function findTemplatePart(source)
+    if source:IsA("BasePart") then return source end
+    for _, p in ipairs(source:GetDescendants()) do
+        if p:IsA("MeshPart") then return p end
+    end
+    for _, p in ipairs(source:GetDescendants()) do
+        if p:IsA("BasePart") then return p end
+    end
+    return nil
+end
+
+local function copyAppearance(source, target)
+    if not source or not target then return false end
+    if source:IsA("MeshPart") and target:IsA("MeshPart") and source.TextureID ~= "" then
+        target.TextureID = source.TextureID
+        target.Color = source.Color
+        target.Material = source.Material
+        return true
+    end
+    local targetMesh = target:FindFirstChildOfClass("SpecialMesh")
+    if targetMesh then
+        local sourceMesh = source:IsA("SpecialMesh") and source or source:FindFirstChildWhichIsA("SpecialMesh", true)
+        if sourceMesh and sourceMesh.TextureId ~= "" then
+            targetMesh.TextureId = sourceMesh.TextureId
+            targetMesh.VertexColor = sourceMesh.VertexColor
+            return true
+        end
+    end
+    return false
+end
+
 local function playSkinAnimAndSound(st, skinNorm, humanoid)
     local data = KNIFE_ANIMS[skinNorm]
     if not data or not humanoid then return end
@@ -1651,50 +1740,7 @@ local function playSkinAnimAndSound(st, skinNorm, humanoid)
     end
 end
 
-local function applyKnifeSkin(tool, skinName)
-    local character = tool.Parent
-    if not character then return end
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-    local rightHand = character:FindFirstChild("RightHand")
-    if not humanoid or not rightHand then return end
-
-    clearTool(tool)
-    local offset = KNIFE_OFFSETS[norm(skinName)]
-    if skinName == "Default" or not offset then return end
-
-    local source = getKnifeModel(skinName)
-    if not source then
-        warn("[Vavilon Skins] модель скина ножа не найдена: " .. skinName)
-        return
-    end
-    local default = tool:FindFirstChild("Default")
-    if not default then
-        warn("[Vavilon Skins] у " .. tool.Name .. " нет части Default")
-        return
-    end
-
-    local st = { welds = {}, sounds = {}, clones = {}, hidden = {} }
-    toolState[tool] = st
-
-    local anchor = Instance.new("Part")
-    anchor.Name = "Handle.R"
-    anchor.Transparency = 1
-    anchor.CanCollide = false
-    anchor.Anchored = false
-    anchor.Massless = true
-    anchor.Size = Vector3.new(0.001, 0.001, 0.001)
-    anchor.Parent = default
-
-    local motor = Instance.new("Motor6D")
-    motor.Name = "Handle.R"
-    motor.Part0 = rightHand
-    motor.Part1 = anchor
-    motor.Parent = anchor
-
-    local clone = source:Clone()
-    clone.Name = norm(skinName)
-    clone:SetAttribute("_skinclone", true)
-
+local function weldSkinToAnchor(st, clone, anchor, offset)
     if clone:IsA("Model") then
         if not clone.PrimaryPart then
             for _, child in ipairs(clone:GetChildren()) do
@@ -1719,14 +1765,15 @@ local function applyKnifeSkin(tool, skinName)
                     table.insert(st.welds, weld)
                 end
             end
-            clone.Parent = default
+            clone.Parent = anchor
             table.insert(st.clones, clone)
+            return true
         end
     elseif clone:IsA("BasePart") then
         clone.CanCollide = false
         clone.Massless = true
         clone.Anchored = false
-        clone.Parent = default
+        clone.Parent = anchor
         local weld = Instance.new("Weld")
         weld.Part0 = anchor
         weld.Part1 = clone
@@ -1734,10 +1781,81 @@ local function applyKnifeSkin(tool, skinName)
         weld.Parent = clone
         table.insert(st.welds, weld)
         table.insert(st.clones, clone)
+        return true
+    end
+    return false
+end
+
+local function applyKnifeSkin(tool, skinName)
+    local character = tool.Parent
+    if not character then return end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if not humanoid then return end
+
+    clearTool(tool)
+    if skinName == "Default" then return end
+
+    local source = getKnifeModel(skinName)
+    if not source then
+        warn("[Vavilon Skins] модель скина ножа не найдена в SkinModules/Knives: " .. skinName)
+        return
     end
 
-    st.hidden = hideToolParts(tool, clone)
-    playSkinAnimAndSound(st, norm(skinName), humanoid)
+    local skinNorm = norm(skinName)
+    local offset = KNIFE_OFFSETS[skinNorm]
+    local special = offset ~= nil
+
+    local st = { welds = {}, sounds = {}, clones = {}, hidden = {} }
+    toolState[tool] = st
+
+    if special then
+        local rightHand = character:FindFirstChild("RightHand")
+        if not rightHand then return end
+        local anchor = Instance.new("Part")
+        anchor.Name = "Handle.R"
+        anchor.Transparency = 1
+        anchor.CanCollide = false
+        anchor.Anchored = false
+        anchor.Massless = true
+        anchor.Size = Vector3.new(0.001, 0.001, 0.001)
+        local default = tool:FindFirstChild("Default")
+        anchor.Parent = default or tool
+
+        local motor = Instance.new("Motor6D")
+        motor.Name = "Handle.R"
+        motor.Part0 = rightHand
+        motor.Part1 = anchor
+        motor.Parent = anchor
+
+        local clone = source:Clone()
+        clone.Name = skinNorm
+        clone:SetAttribute("_skinclone", true)
+        local ok = weldSkinToAnchor(st, clone, anchor, offset)
+        if ok then
+            st.hidden = hideToolParts(tool, clone)
+        else
+            anchor:Destroy()
+        end
+        playSkinAnimAndSound(st, skinNorm, humanoid)
+    else
+        local defaultPart = findDefaultPart(tool)
+        if defaultPart and copyAppearance(findTemplatePart(source), defaultPart) then
+            return
+        end
+        if not defaultPart then
+            warn("[Vavilon Skins] не найдена часть Default у " .. tool.Name)
+            return
+        end
+        local clone = source:Clone()
+        clone.Name = skinNorm
+        clone:SetAttribute("_skinclone", true)
+        local ok = weldSkinToAnchor(st, clone, defaultPart, CFrame.new())
+        if ok then
+            st.hidden = hideToolParts(tool, clone)
+        else
+            warn("[Vavilon Skins] не удалось применить скин ножа: " .. skinName)
+        end
+    end
 end
 
 local weaponSkinsModule
@@ -1828,8 +1946,12 @@ local function refreshShootSound(tool)
     if not sound or not sound.Parent then return end
     if not st.defaultShootId then st.defaultShootId = sound.SoundId end
     local wanted
-    if SkinState.CustomSoundEnabled and SkinState.CustomSoundId ~= "" then
-        wanted = toSoundId(SkinState.CustomSoundId)
+    if SkinState.CustomSoundEnabled then
+        if SkinState.CustomPreset == "Свой ID" and SkinState.CustomSoundId ~= "" then
+            wanted = toSoundId(SkinState.CustomSoundId)
+        elseif SHOOT_SOUND_PRESETS[SkinState.CustomPreset] and SHOOT_SOUND_PRESETS[SkinState.CustomPreset] ~= "" then
+            wanted = toSoundId(SHOOT_SOUND_PRESETS[SkinState.CustomPreset])
+        end
     else
         local sel = SkinState.Selection["[" .. tool.Name .. "]"]
         if sel and sel ~= "Default" then
@@ -1850,12 +1972,13 @@ local function applyGunSkin(tool, skinName)
     toolState[tool] = st
     if skinName ~= "Default" then
         local source = getGunMesh(tool, skinName)
-        local default = tool:FindFirstChild("Default")
-        if source and default and default:IsA("BasePart") then
+        local default = findDefaultPart(tool)
+        if source and default then
             local offset = GUN_OFFSETS[norm(tool.Name) .. ":" .. norm(skinName)] or CFrame.new()
             local clone = source:Clone()
             clone.Anchored = false
             clone.CanCollide = false
+            clone.Massless = true
             clone.Name = "_skinclone"
             clone:SetAttribute("_skinclone", true)
             clone.CFrame = default.CFrame
@@ -1869,9 +1992,10 @@ local function applyGunSkin(tool, skinName)
             table.insert(st.clones, clone)
             table.insert(st.welds, weld)
             st.hidden = hideToolParts(tool, clone)
+        elseif source and copyAppearance(source, findDefaultPart(tool)) then
+            -- скин через текстуру
         else
             warn("[Vavilon Skins] меш скина не найден: " .. tool.Name .. " / " .. skinName)
-            st.hidden = hideToolParts(tool, nil)
         end
     end
     refreshShootSound(tool)
@@ -1899,7 +2023,10 @@ local function rescanSkins()
     if not character then return end
     for _, tool in ipairs(character:GetChildren()) do
         if tool:IsA("Tool") then
-            applyToolSkins(tool)
+            local ok, err = pcall(applyToolSkins, tool)
+            if not ok then
+                warn("[Vavilon Skins] ошибка на " .. tool.Name .. ": " .. tostring(err))
+            end
         end
     end
 end
@@ -1947,6 +2074,66 @@ local function setCustomSoundId(v)
     refreshAllShootSounds()
 end
 
+local function setCustomPreset(v)
+    SkinState.CustomPreset = v
+    refreshAllShootSounds()
+end
+
+local function dumpDebug()
+    print("========== VAVILON SKINS DEBUG ==========")
+    print("SkinModules:", skinModules ~= nil)
+    if skinModules then
+        local names = {}
+        for _, c in ipairs(skinModules:GetChildren()) do
+            table.insert(names, c.ClassName .. ":" .. c.Name)
+        end
+        print("  дети SkinModules:", table.concat(names, " | "))
+    end
+    print("Knives:", knivesFolder ~= nil)
+    if knivesFolder then
+        local names = {}
+        for _, c in ipairs(knivesFolder:GetChildren()) do
+            table.insert(names, c.Name)
+        end
+        print("  дети Knives:", table.concat(names, " | "))
+    end
+    print("Meshes:", meshesFolder ~= nil)
+    if meshesFolder then
+        local names = {}
+        for _, c in ipairs(meshesFolder:GetChildren()) do
+            table.insert(names, c.Name)
+        end
+        print("  дети Meshes (первые 40):", table.concat(names, " | ", 1, math.min(#names, 40)))
+    end
+    print("SkinAssets:", skinAssets ~= nil)
+    if skinAssets then
+        local names = {}
+        for _, c in ipairs(skinAssets:GetChildren()) do
+            table.insert(names, c.Name)
+        end
+        print("  дети SkinAssets:", table.concat(names, " | "))
+    end
+    print("Module(require):", weaponSkinsModule ~= nil)
+    local character = LocalPlayer.Character
+    if not character then
+        print("Персонажа нет")
+    else
+        for _, child in ipairs(character:GetChildren()) do
+            print("Персонаж > [" .. child.ClassName .. "] " .. child.Name)
+            if child:IsA("Tool") then
+                for _, c2 in ipairs(child:GetChildren()) do
+                    print("    - [" .. c2.ClassName .. "] " .. c2.Name)
+                end
+            end
+        end
+    end
+    print("Выбранные скины:")
+    for k, v in pairs(SkinState.Selection) do
+        print("  " .. k .. " = " .. tostring(v))
+    end
+    print("========== КОНЕЦ DEBUG ==========")
+end
+
 local skinTab = win:AddTab("Skins")
 
 skinTab:AddSection("Скинчейнджер (визуал, только для тебя)")
@@ -1970,11 +2157,31 @@ end
 
 skinTab:AddSection("Кастомный звук выстрела")
 
+local presetNames = {}
+for name in pairs(SHOOT_SOUND_PRESETS) do
+    table.insert(presetNames, name)
+end
+table.sort(presetNames)
+
 skinTab:AddToggle("Свой звук выстрела", SkinState.CustomSoundEnabled, setCustomSoundEnabled, "skins:custom_sound_enabled").OnSet = setCustomSoundEnabled
 
-skinTab:AddInput("ID звука (например bubble)", "вставь id звука", "", setCustomSoundId, "skins:custom_sound_id").OnSet = setCustomSoundId
+skinTab:AddDropdown("Звук выстрела", presetNames, SkinState.CustomPreset, function(v)
+    setCustomPreset(v)
+end, "skins:sound_preset").OnSet = setCustomPreset
 
-skinTab:AddLabel("Звук/скин видишь только ты. Если скин не применился — проверь консоль (F9).", 16)
+skinTab:AddInput("Свой ID звука (для пункта \"Свой ID\")", "вставь id звука", "", setCustomSoundId, "skins:custom_sound_id").OnSet = setCustomSoundId
+
+skinTab:AddSection("Если скины не ставятся")
+
+skinTab:AddButton("Переприменить скины", function()
+    rescanSkins()
+end)
+
+skinTab:AddButton("Debug — вывести инфу в консоль (F9)", function()
+    dumpDebug()
+end)
+
+skinTab:AddLabel("Видно только тебе. Если скин не применился — жми Debug и пришли скрин консоли.", 16)
 
 if LocalPlayer.Character then
     LocalPlayer.Character.ChildAdded:Connect(function(child)
