@@ -1337,6 +1337,101 @@ RunService.Heartbeat:Connect(function()
 end)
 
 -- ------------------------------------------------------------
+-- 5.5) ВКЛАДКА ATMOSPHERE — туман и время суток (клиент-сайд)
+-- ------------------------------------------------------------
+local Lighting = game:GetService("Lighting")
+local atmTab = win:AddTab("Atmosphere")
+
+local DAHOOD_FOG = {
+    FogColor = Color3.fromRGB(194, 194, 194),
+    FogStart = 0,
+    FogEnd = 1000,
+    Density = 0.3,
+}
+
+local currentFogColor = DAHOOD_FOG.FogColor
+local function applyFog()
+    Lighting.FogColor = currentFogColor
+    Lighting.FogStart = DAHOOD_FOG.FogStart
+    local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+    if atmosphere then atmosphere.Color = currentFogColor end
+end
+
+atmTab:AddSection("Туман")
+
+atmTab:AddColor("Цвет тумана", "#C2C2C2", function(hex)
+    currentFogColor = Color3.fromRGB(
+        tonumber(hex:sub(2, 3), 16),
+        tonumber(hex:sub(4, 5), 16),
+        tonumber(hex:sub(6, 7), 16)
+    )
+    applyFog()
+end)
+
+atmTab:AddSlider("Интенсивность тумана", 0, 2000, 1, DAHOOD_FOG.FogEnd, function(v)
+    Lighting.FogEnd = v
+    Lighting.FogStart = math.round(v * 0.1)
+end)
+
+atmTab:AddButton("Сбросить туман (дефолт)", function()
+    currentFogColor = DAHOOD_FOG.FogColor
+    Lighting.FogStart = DAHOOD_FOG.FogStart
+    Lighting.FogEnd = DAHOOD_FOG.FogEnd
+    local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
+    if atmosphere then
+        atmosphere.Color = DAHOOD_FOG.FogColor
+        atmosphere.Density = DAHOOD_FOG.Density
+    end
+end)
+
+atmTab:AddSection("Время суток")
+
+atmTab:AddSlider("Время (часы)", 0, 24, 0.1, 12, function(v)
+    Lighting.ClockTime = v
+end)
+
+-- ------------------------------------------------------------
+-- 5.6) ВКЛАДКА FPS — счётчик и лимит кадров (клиент-сайд)
+-- ------------------------------------------------------------
+local fpsTab = win:AddTab("FPS")
+
+local fpsShow = true
+local fpsUnlock = false
+local fpsCap = 60
+local frames, elapsed = 0, 0
+local fpsLabel = fpsTab:AddLabel("FPS: --", 24)
+
+fpsTab:AddToggle("Показывать FPS", true, function(v)
+    fpsShow = v
+    if not v then fpsLabel.SetText("") end
+end)
+
+fpsTab:AddToggle("Разблокировать FPS", false, function(v)
+    fpsUnlock = v
+    if setfpscap then
+        setfpscap(v and fpsCap or 60)
+    end
+end)
+
+fpsTab:AddSlider("Лимит FPS", 1, 1000, 1, fpsCap, function(v)
+    fpsCap = v
+    if fpsUnlock and setfpscap then
+        setfpscap(v)
+    end
+end)
+
+RunService.RenderStepped:Connect(function(dt)
+    if not fpsShow then return end
+    frames = frames + 1
+    elapsed = elapsed + dt
+    if elapsed >= 0.5 then
+        fpsLabel.SetText("FPS: " .. tostring(math.round(frames / elapsed)))
+        frames = 0
+        elapsed = 0
+    end
+end)
+
+-- ------------------------------------------------------------
 -- 6) ВКЛАДКА THEME (15 тем) — готово, менять не нужно
 -- ------------------------------------------------------------
 local themeTab = win:AddTab("Theme")
