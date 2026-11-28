@@ -1692,20 +1692,23 @@ end
 
 local function copyAppearance(source, target)
     if not source or not target then return false end
-    if source:IsA("MeshPart") and target:IsA("MeshPart") and source.TextureID ~= "" then
-        target.TextureID = source.TextureID
+    if source:IsA("MeshPart") and target:IsA("MeshPart") then
+        if source.TextureID ~= "" then target.TextureID = source.TextureID end
         target.Color = source.Color
         target.Material = source.Material
         return true
     end
     local targetMesh = target:FindFirstChildOfClass("SpecialMesh")
-    if targetMesh then
-        local sourceMesh = source:IsA("SpecialMesh") and source or source:FindFirstChildWhichIsA("SpecialMesh", true)
-        if sourceMesh and sourceMesh.TextureId ~= "" then
-            targetMesh.TextureId = sourceMesh.TextureId
-            targetMesh.VertexColor = sourceMesh.VertexColor
-            return true
-        end
+    if targetMesh and source:IsA("MeshPart") then
+        if source.TextureID ~= "" then targetMesh.TextureId = source.TextureID end
+        targetMesh.VertexColor = Vector3.new(source.Color.R, source.Color.G, source.Color.B)
+        return true
+    end
+    local sourceMesh = source:IsA("SpecialMesh") and source or source:FindFirstChildWhichIsA("SpecialMesh", true)
+    if targetMesh and sourceMesh then
+        if sourceMesh.TextureId ~= "" then targetMesh.TextureId = sourceMesh.TextureId end
+        targetMesh.VertexColor = sourceMesh.VertexColor
+        return true
     end
     return false
 end
@@ -1850,22 +1853,40 @@ local function applyKnifeSkin(tool, skinName)
         end
         playSkinAnimAndSound(st, skinNorm, humanoid)
     else
+        local rightHand = character:FindFirstChild("RightHand")
         local defaultPart = findDefaultPart(tool)
         if defaultPart and copyAppearance(findTemplatePart(source), defaultPart) then
+            setStatus("НОЖ: " .. skinName .. " применён (текстура)")
             return
         end
-        if not defaultPart then
+        if not rightHand or not defaultPart then
             warn("[Vavilon Skins] не найдена часть Default у " .. tool.Name)
             setStatus(tool.Name .. ": нет части Default — жми Debug")
             return
         end
+        local anchor = Instance.new("Part")
+        anchor.Name = "Handle.R"
+        anchor.Transparency = 1
+        anchor.CanCollide = false
+        anchor.Anchored = false
+        anchor.Massless = true
+        anchor.Size = Vector3.new(0.001, 0.001, 0.001)
+        anchor.Parent = defaultPart
+        local motor = Instance.new("Motor6D")
+        motor.Name = "Handle.R"
+        motor.Part0 = rightHand
+        motor.Part1 = anchor
+        motor.Parent = anchor
+        local gripPose = rightHand.CFrame:ToObjectSpace(defaultPart.CFrame)
         local clone = source:Clone()
         clone.Name = skinNorm
         clone:SetAttribute("_skinclone", true)
-        local ok = weldSkinToAnchor(st, clone, defaultPart, CFrame.new())
+        local ok = weldSkinToAnchor(st, clone, anchor, gripPose)
         if ok then
             st.hidden = hideToolParts(tool, clone)
+            setStatus("НОЖ: " .. skinName .. " применён (клон)")
         else
+            anchor:Destroy()
             warn("[Vavilon Skins] не удалось применить скин ножа: " .. skinName)
             setStatus("НОЖ: не удалось применить \"" .. skinName .. "\"")
         end
@@ -1952,6 +1973,24 @@ local function getSkinShootId(toolName, skinName)
     return nil
 end
 
+local function wantedShootId(tool)
+    if SkinState.CustomSoundEnabled then
+        if SkinState.CustomPreset == "Свой ID" then
+            if SkinState.CustomSoundId ~= "" then return toSoundId(SkinState.CustomSoundId) end
+            return nil
+        end
+        local preset = SHOOT_SOUND_PRESETS[SkinState.CustomPreset]
+        if preset and preset ~= "" then return toSoundId(preset) end
+        return nil
+    end
+    local sel = SkinState.Selection["[" .. tool.Name .. "]"]
+    if sel and sel ~= "Default" then
+        local id = getSkinShootId(tool.Name, sel)
+        if id then return toSoundId(id) end
+    end
+    return nil
+end
+
 local function refreshShootSound(tool)
     local st = toolState[tool]
     if not st then return end
@@ -1959,20 +1998,7 @@ local function refreshShootSound(tool)
     st.shootSound = sound
     if not sound or not sound.Parent then return end
     if not st.defaultShootId then st.defaultShootId = sound.SoundId end
-    local wanted
-    if SkinState.CustomSoundEnabled then
-        if SkinState.CustomPreset == "Свой ID" and SkinState.CustomSoundId ~= "" then
-            wanted = toSoundId(SkinState.CustomSoundId)
-        elseif SHOOT_SOUND_PRESETS[SkinState.CustomPreset] and SHOOT_SOUND_PRESETS[SkinState.CustomPreset] ~= "" then
-            wanted = toSoundId(SHOOT_SOUND_PRESETS[SkinState.CustomPreset])
-        end
-    else
-        local sel = SkinState.Selection["[" .. tool.Name .. "]"]
-        if sel and sel ~= "Default" then
-            local id = getSkinShootId(tool.Name, sel)
-            if id then wanted = toSoundId(id) end
-        end
-    end
+    local wanted = wantedShootId(tool)
     if wanted then
         sound.SoundId = wanted
     else
@@ -2266,6 +2292,32 @@ task.spawn(function()
             if sig ~= lastTools then
                 lastTools = sig
                 pcall(rescanSkins)
+            end
+        end
+    end
+end)
+
+task.spawn(function()
+    while true do
+        task.wait(0.25)
+        local character = LocalPlayer.Character
+        if character then
+            for _, tool in ipairs(character:GetChildren()) do
+                if tool:IsA("Tool") then
+                    local wanted = wantedShootId(tool)
+                    if wanted then
+                        for _, d in ipairs(tool:GetDescendants()) do
+                            if d:IsA("Sound") then
+                                local dn = norm(d.Name)
+                                if dn:find("shoot", 1, true) or dn:find("shot", 1, true) or dn:find("fire", 1, true) then
+                                    if d.SoundId ~= wanted then
+                                        d.SoundId = wanted
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
             end
         end
     end
