@@ -173,6 +173,7 @@ function VavilonUI.CreateWindow(config)
         Destroyed = false,
         _pages = {},
         _tabButtons = {},
+        _meta = {},
     }
 
     local guiParent
@@ -981,7 +982,7 @@ function VavilonUI.CreateWindow(config)
     -- Вкладки
     -- --------------------------------------------------------
     function window:AddTab(name)
-        if window._pages[name] then return window._pages[name]._tab end
+        if window._meta[name] then return window._meta[name].tab end
 
         local tab = { Name = name, Window = window }
 
@@ -1042,9 +1043,7 @@ function VavilonUI.CreateWindow(config)
         layout.SortOrder = Enum.SortOrder.LayoutOrder
         layout.Parent = panel
 
-        page._tab = tab
-        page._panel = panel
-        page._pageTitle = pageTitle
+        window._meta[name] = { tab = tab, panel = panel, title = pageTitle }
         window._pages[name] = page
         table.insert(window.Tabs, tab)
 
@@ -1075,7 +1074,7 @@ function VavilonUI.CreateWindow(config)
     -- --------------------------------------------------------
     function window:EnableConfigs()
         local cfgTab = window:AddTab("Configs")
-        local cfgPanel = window._pages["Configs"]._panel
+        local cfgPanel = window._meta["Configs"].panel
 
         local statusLabel = cfgTab:AddLabel("Ready", 20)
         local nameInput = cfgTab:AddInput("Config name", "config name...", "default", nil, "__config_name")
