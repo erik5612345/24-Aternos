@@ -1558,6 +1558,7 @@ local GUN_OFFSETS = {
 
 local SkinState = {
     Enabled = true,
+    PlayAnims = true,
     Selection = {},
     CustomSoundEnabled = false,
     CustomSoundId = "",
@@ -1568,7 +1569,6 @@ local toolState = {}
 
 local skinStatusLabel
 local function setStatus(text)
-    print("[Vavilon Skins] " .. text)
     if skinStatusLabel then skinStatusLabel.SetText(text) end
 end
 
@@ -1714,6 +1714,7 @@ local function copyAppearance(source, target)
 end
 
 local function playSkinAnimAndSound(st, skinNorm, humanoid)
+    if not SkinState.PlayAnims then return end
     local data = KNIFE_ANIMS[skinNorm]
     if not data or not humanoid then return end
     local animator = humanoid:FindFirstChildOfClass("Animator")
@@ -2032,12 +2033,28 @@ local function applyGunSkin(tool, skinName)
             table.insert(st.clones, clone)
             table.insert(st.welds, weld)
             st.hidden = hideToolParts(tool, clone)
+            setStatus(tool.Name .. ": скин " .. skinName .. " применён")
         elseif source and copyAppearance(source, findDefaultPart(tool)) then
-            -- скин через текстуру
+            setStatus(tool.Name .. ": скин " .. skinName .. " применён (текстура)")
         else
             warn("[Vavilon Skins] меш скина не найден: " .. tool.Name .. " / " .. skinName)
-            setStatus(tool.Name .. ": нет меша \"" .. skinName .. "\" — жми Debug")
+            local hint = ""
+            if meshesFolder then
+                local s = norm(skinName)
+                local candidates = {}
+                for _, child in ipairs(meshesFolder:GetChildren()) do
+                    if norm(child.Name):find(s, 1, true) then
+                        table.insert(candidates, child.Name)
+                    end
+                end
+                if #candidates > 0 then
+                    hint = " Похожие: " .. table.concat(candidates, ", ", 1, math.min(#candidates, 4))
+                end
+            end
+            setStatus(tool.Name .. ": нет меша \"" .. skinName .. "\"." .. hint)
         end
+    else
+        setStatus(tool.Name .. ": Default")
     end
     refreshShootSound(tool)
 end
@@ -2061,7 +2078,10 @@ local function applyToolSkins(tool)
         end
     end
     if not skin then return end
-    setStatus("Применяю к " .. tool.Name .. ": " .. skin)
+    local sig = tool.Name .. ":" .. skin
+    if tool:GetAttribute("_vavilonSkinSig") == sig then return end
+    tool:SetAttribute("_vavilonSkinSig", sig)
+    setStatus(tool.Name .. ": применяю " .. skin)
     if tool.Name == "[Knife]" or norm(tool.Name) == "knife" then
         applyKnifeSkin(tool, skin)
     else
@@ -2107,12 +2127,40 @@ end
 
 local function setSkinFor(key, value)
     SkinState.Selection[key] = value
-    if SkinState.Enabled then rescanSkins() end
+    if not SkinState.Enabled then return end
+    local character = LocalPlayer.Character
+    local equipped = false
+    if character then
+        local base = norm(key):gsub("%[", ""):gsub("%]", "")
+        for _, tool in ipairs(character:GetChildren()) do
+            if tool:IsA("Tool") and norm(tool.Name):gsub("%[", ""):gsub("%]", "") == base then
+                equipped = true
+                break
+            end
+        end
+    end
+    if equipped then
+        rescanSkins()
+    else
+        setStatus("\"" .. value .. "\" сохранён — возьми оружие в руку, чтобы увидеть")
+    end
 end
 
 local function setSkinsEnabled(v)
     SkinState.Enabled = v
-    if v then rescanSkins() else clearAllSkins() end
+    if v then
+        local character = LocalPlayer.Character
+        if character then
+            for _, tool in ipairs(character:GetChildren()) do
+                if tool:IsA("Tool") then
+                    tool:SetAttribute("_vavilonSkinSig", nil)
+                end
+            end
+        end
+        rescanSkins()
+    else
+        clearAllSkins()
+    end
 end
 
 local function setCustomSoundEnabled(v)
@@ -2193,6 +2241,12 @@ skinTab:AddToggle("Включить скинчейнджер", SkinState.Enabled
 
 skinStatusLabel = skinTab:AddLabel("Статус: ожидание...", 16)
 
+skinTab:AddToggle("Анимации особых ножей", SkinState.PlayAnims, function(v)
+    SkinState.PlayAnims = v
+end, "skins:playanims").OnSet = function(v)
+    SkinState.PlayAnims = v
+end
+
 skinTab:AddDropdown("Нож", KNIFE_SKINS, "Default", function(v)
     setSkinFor("[Knife]", v)
 end, "skin:[Knife]").OnSet = function(v)
@@ -2227,6 +2281,14 @@ skinTab:AddInput("Свой ID звука (для пункта \"Свой ID\")",
 skinTab:AddSection("Если скины не ставятся")
 
 skinTab:AddButton("Переприменить скины", function()
+    local character = LocalPlayer.Character
+    if character then
+        for _, tool in ipairs(character:GetChildren()) do
+            if tool:IsA("Tool") then
+                tool:SetAttribute("_vavilonSkinSig", nil)
+            end
+        end
+    end
     rescanSkins()
 end)
 
