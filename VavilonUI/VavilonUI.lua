@@ -175,17 +175,29 @@ function VavilonUI.CreateWindow(config)
         _tabButtons = {},
     }
 
-    local guiParent = (gethui and gethui()) or game:GetService("CoreGui")
-    if not guiParent then guiParent = LocalPlayer:WaitForChild("PlayerGui") end
+    local guiParent
+    pcall(function()
+        guiParent = (gethui and gethui()) or nil
+    end)
+    if not guiParent then guiParent = game:GetService("CoreGui") end
 
-    local old = guiParent:FindFirstChild("VavilonUI_" .. window.Title)
-    if old then old:Destroy() end
+    pcall(function()
+        local old = guiParent:FindFirstChild("VavilonUI_" .. window.Title)
+        if old then old:Destroy() end
+    end)
 
     local screenGui = Instance.new("ScreenGui")
     screenGui.Name = "VavilonUI_" .. window.Title
     screenGui.ResetOnSpawn = false
     screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    screenGui.Parent = guiParent
+
+    local parented = pcall(function()
+        screenGui.Parent = guiParent
+    end)
+    if not parented or not screenGui.Parent then
+        warn("[VavilonUI] CoreGui недоступен, использую PlayerGui")
+        screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+    end
 
     -- main
     local main = Instance.new("Frame")
