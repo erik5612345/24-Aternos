@@ -1680,18 +1680,26 @@ local function toSoundId(value)
     return "rbxassetid://" .. value
 end
 
-local function findShootSound(tool)
-    local fallback
+local function collectShootSounds(tool)
+    local list, fallback = {}, nil
     for _, d in ipairs(tool:GetDescendants()) do
         if d:IsA("Sound") then
             local dn = norm(d.Name)
             if dn:find("shoot", 1, true) or dn:find("shot", 1, true) or dn:find("fire", 1, true) then
-                return d
+                table.insert(list, d)
             end
             fallback = fallback or d
         end
     end
-    return fallback
+    if #list == 0 and fallback then
+        table.insert(list, fallback)
+    end
+    return list
+end
+
+local function findShootSound(tool)
+    local list = collectShootSounds(tool)
+    return list[1]
 end
 
 local function findDefaultPart(tool)
@@ -1918,8 +1926,21 @@ local function applyKnifeSkin(tool, skinName)
 
     local source = getKnifeModel(skinName)
     if not source then
-        warn("[Vavilon Skins] модель скина ножа не найдена в SkinModules/Knives: " .. skinName)
-        setStatus("НОЖ: нет модели \"" .. skinName .. "\" в SkinModules/Knives")
+        local hint = ""
+        if knivesFolder then
+            local s = norm(skinName)
+            local candidates = {}
+            for _, child in ipairs(knivesFolder:GetChildren()) do
+                local cn = norm(child.Name)
+                if cn:find(s, 1, true) or s:find(cn, 1, true) then
+                    table.insert(candidates, child.Name)
+                end
+            end
+            if #candidates > 0 then
+                hint = " Похожие: " .. table.concat(candidates, ", ", 1, math.min(#candidates, 5))
+            end
+        end
+        setStatus("НОЖ: нет модели \"" .. skinName .. "\" в SkinModules/Knives." .. hint)
         return
     end
 
@@ -1992,6 +2013,10 @@ local function applyKnifeSkin(tool, skinName)
         local clone = source:Clone()
         clone.Name = skinNorm
         clone:SetAttribute("_skinclone", true)
+        local cloneHandle = clone:FindFirstChild("Handle")
+        if clone:IsA("Model") and cloneHandle and cloneHandle:IsA("BasePart") then
+            clone.PrimaryPart = cloneHandle
+        end
         local ok = weldSkinToAnchor(st, clone, anchor, gripPose)
         if ok then
             st.hidden = hideToolParts(tool, clone)
@@ -2172,6 +2197,7 @@ local function refreshShootSound(tool)
     if not st then return end
     local sound = st.shootSound or findShootSound(tool)
     st.shootSound = sound
+    st.soundList = collectShootSounds(tool)
     if not sound or not sound.Parent then return end
     if not st.defaultShootId then st.defaultShootId = sound.SoundId end
     local wanted = wantedShootId(tool)
@@ -2582,18 +2608,18 @@ task.spawn(function()
         task.wait(0.25)
         local character = LocalPlayer.Character
         if character then
-            for _, tool in ipairs(character:GetChildren()) do
-                if tool:IsA("Tool") then
+            for tool, st in pairs(toolState) do
+                if tool.Parent and tool.Parent == character then
                     local wanted = wantedShootId(tool)
                     if wanted then
-                        for _, d in ipairs(tool:GetDescendants()) do
-                            if d:IsA("Sound") then
-                                local dn = norm(d.Name)
-                                if dn:find("shoot", 1, true) or dn:find("shot", 1, true) or dn:find("fire", 1, true) then
-                                    if d.SoundId ~= wanted then
-                                        d.SoundId = wanted
-                                    end
-                                end
+                        local list = st.soundList
+                        if not list or #list == 0 then
+                            list = collectShootSounds(tool)
+                            st.soundList = list
+                        end
+                        for _, d in ipairs(list) do
+                            if d.Parent and d.SoundId ~= wanted then
+                                d.SoundId = wanted
                             end
                         end
                     end
@@ -2710,6 +2736,7 @@ local CrosshairState = {
     Thickness = 2,
     Dot = true,
     ImageId = "",
+    ExtraNames = {},
 }
 
 local crosshairGui, crosshairFrame, crosshairDot, crosshairImage
@@ -2835,7 +2862,15 @@ RunService.RenderStepped:Connect(updateCrosshair)
 
 local function isCrosshairNamed(name)
     local n = norm(name)
-    return n:find("crosshair", 1, true) ~= nil or n:find("reticle", 1, true) ~= nil
+    if n:find("crosshair", 1, true) or n:find("reticle", 1, true) then
+        return true
+    end
+    for _, extra in ipairs(CrosshairState.ExtraNames) do
+        if extra ~= "" and n:find(norm(extra), 1, true) then
+            return true
+        end
+    end
+    return false
 end
 
 local function sweepDefaultCrosshair(hide)
@@ -2879,14 +2914,34 @@ local function setHideDefaultCrosshair(v)
     CrosshairState.HideDefault = v
     if v then
         pcall(sweepDefaultCrosshair, true)
+        pcall(dumpCrosshairCandidates)
     else
         pcall(sweepDefaultCrosshair, false)
     end
 end
 
+local function dumpCrosshairCandidates()
+    local holders = {}
+    local ok, coreGui = pcall(function() return game:GetService("CoreGui") end)
+    if ok and coreGui then table.insert(holders, coreGui) end
+    local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+    if playerGui then table.insert(holders, playerGui) end
+    for _, holder in ipairs(holders) do
+        local okList, children = pcall(function() return holder:GetChildren() end)
+        if okList then
+            for _, child in ipairs(children) do
+                if child:IsA("ScreenGui") and child.Name ~= "_vavilon_crosshair" then
+                    print("[Vavilon Crosshair] экран: " .. child.Name)
+                end
+            end
+        end
+    end
+    print("[Vavilon Crosshair] пришли этот список, если прицел не убирается")
+end
+
 task.spawn(function()
     while true do
-        task.wait(0.5)
+        task.wait(1)
         if CrosshairState.HideDefault then
             pcall(sweepDefaultCrosshair, true)
         end
@@ -2955,6 +3010,26 @@ crossTab:AddInput("Картинка прицела по ID (необязател
 end, "crosshair:image").OnSet = function(v)
     CrosshairState.ImageId = tostring(v or "")
     applyCrosshairLook()
+end
+
+local function setExtraCrosshairNames(v)
+    local list = {}
+    for token in tostring(v or ""):gmatch("[^,]+") do
+        local trimmed = token:gsub("^%s+", ""):gsub("%s+$", "")
+        if trimmed ~= "" then
+            table.insert(list, trimmed)
+        end
+    end
+    CrosshairState.ExtraNames = list
+    if CrosshairState.HideDefault then
+        pcall(sweepDefaultCrosshair, true)
+    end
+end
+
+crossTab:AddInput("Скрыть по имени (через запятую)", "например: Aim, Hud", "", function(v)
+    setExtraCrosshairNames(v)
+end, "crosshair:extra_names").OnSet = function(v)
+    setExtraCrosshairNames(v)
 end
 
 
