@@ -1,13 +1,13 @@
 --!nolint
 -- =============================================================
---  Example.lua — пример использования MonaUI
+--  Example.lua — пример использования VavilonUI
 --  Все колбэки здесь просто выводят значения в консоль.
 --  Подставь в них свою логику.
 -- =============================================================
 
-local MonaUI = loadstring(readfile("MonaUI.lua"))()
+local VavilonUI = loadstring(readfile("VavilonUI.lua"))()
 
-local win = MonaUI.CreateWindow({
+local win = VavilonUI.CreateWindow({
     Title = "My UI",
     ToggleKey = "RightShift",
     Size = Vector2.new(660, 460),
@@ -73,9 +73,9 @@ end
 -- Theme: выбор темы кнопками
 do
     themeTab:AddSection("Pick a theme")
-    for _, name in ipairs(MonaUI:GetThemeList()) do
+    for _, name in ipairs(VavilonUI:GetThemeList()) do
         themeTab:AddButton(name, function()
-            MonaUI.SetTheme(name)
+            VavilonUI.SetTheme(name)
         end)
     end
 end

@@ -1,11 +1,11 @@
 --!nolint
 -- =============================================================
---  MonaUI — чистая UI-библиотека для Roblox
+--  VavilonUI — чистая UI-библиотека для Roblox
 --  Окно, вкладки, контролы, темы, звуки, конфиги.
 --  Не содержит и не знает ничего о геймплее: что подключать — решаешь ты.
 --
 --  Использование (см. Example.lua):
---    local UI = loadstring(readfile("MonaUI.lua"))()
+--    local UI = loadstring(readfile("VavilonUI.lua"))()
 --    local win = UI.CreateWindow({ Title = "My UI", ToggleKey = "RightShift" })
 --    local tab = win:AddTab("Main")
 --    tab:AddToggle("My Option", false, function(v) print(v) end)
@@ -41,11 +41,11 @@ local THEMES = {
     ["Peach Fuzz"]          = { Main = Color3.fromRGB(255, 230, 215), Sidebar = Color3.fromRGB(255, 185, 155), Content = Color3.fromRGB(255, 244, 235), Panel = Color3.fromRGB(255, 215, 195), Accent = Color3.fromRGB(245, 145, 115), AccentLight = Color3.fromRGB(255, 220, 205), Text = Color3.fromRGB(200, 95, 70) },
 }
 
-local MonaUI = {
+local VavilonUI = {
     Themes = THEMES,
     CurrentTheme = "Baby Blue",
     SoundsEnabled = true,
-    ConfigFolder = "MonaConfigs",
+    ConfigFolder = "VavilonConfigs",
 }
 
 local themeHooks = {}   -- функции перерисовки при смене темы
@@ -62,7 +62,7 @@ local function darken(color, amount)
 end
 
 local function theme()
-    return THEMES[MonaUI.CurrentTheme] or THEMES["Baby Blue"]
+    return THEMES[VavilonUI.CurrentTheme] or THEMES["Baby Blue"]
 end
 
 local function inputColor()
@@ -105,7 +105,7 @@ task.spawn(function()
 end)
 
 local function play(sound, dur)
-    if not MonaUI.SoundsEnabled or not sound then return end
+    if not VavilonUI.SoundsEnabled or not sound then return end
     sound:Stop()
     sound.TimePosition = 0
     SoundService:PlayLocalSound(sound)
@@ -131,20 +131,20 @@ local function safeConfigName(value)
 end
 
 local function configPath(name)
-    return MonaUI.ConfigFolder .. "/" .. safeConfigName(name) .. ".json"
+    return VavilonUI.ConfigFolder .. "/" .. safeConfigName(name) .. ".json"
 end
 
 local function ensureConfigFolder()
     if type(makefolder) ~= "function" then return false end
-    if type(isfolder) == "function" and isfolder(MonaUI.ConfigFolder) then return true end
-    makefolder(MonaUI.ConfigFolder)
+    if type(isfolder) == "function" and isfolder(VavilonUI.ConfigFolder) then return true end
+    makefolder(VavilonUI.ConfigFolder)
     return true
 end
 
 local function listConfigNames()
     local paths = {}
     pcall(function()
-        if type(listfiles) == "function" then paths = listfiles(MonaUI.ConfigFolder) or {} end
+        if type(listfiles) == "function" then paths = listfiles(VavilonUI.ConfigFolder) or {} end
     end)
     local names = {}
     for _, path in ipairs(paths) do
@@ -160,11 +160,11 @@ end
 -- ============================================================
 -- Создание окна
 -- ============================================================
-function MonaUI.CreateWindow(config)
+function VavilonUI.CreateWindow(config)
     config = config or {}
 
     local window = {
-        Title = config.Title or "MonaUI",
+        Title = config.Title or "VavilonUI",
         ToggleKey = config.ToggleKey or "RightShift",
         Size = config.Size or Vector2.new(660, 460),
         Tabs = {},
@@ -178,11 +178,11 @@ function MonaUI.CreateWindow(config)
     local guiParent = (gethui and gethui()) or game:GetService("CoreGui")
     if not guiParent then guiParent = LocalPlayer:WaitForChild("PlayerGui") end
 
-    local old = guiParent:FindFirstChild("MonaUI_" .. window.Title)
+    local old = guiParent:FindFirstChild("VavilonUI_" .. window.Title)
     if old then old:Destroy() end
 
     local screenGui = Instance.new("ScreenGui")
-    screenGui.Name = "MonaUI_" .. window.Title
+    screenGui.Name = "VavilonUI_" .. window.Title
     screenGui.ResetOnSpawn = false
     screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     screenGui.Parent = guiParent
@@ -328,7 +328,7 @@ function MonaUI.CreateWindow(config)
     end
 
     function window:SetTheme(name)
-        if THEMES[name] then MonaUI.SetTheme(name) end
+        if THEMES[name] then VavilonUI.SetTheme(name) end
     end
 
     function window:ShowTab(name)
@@ -1122,7 +1122,7 @@ function MonaUI.CreateWindow(config)
                     if el.configKey and el.Get then data[el.configKey] = el.Get() end
                 end
                 writefile(configPath(nameInput.Value), HttpService:JSONEncode({
-                    Theme = MonaUI.CurrentTheme,
+                    Theme = VavilonUI.CurrentTheme,
                     Values = data,
                 }))
             end)
@@ -1140,7 +1140,7 @@ function MonaUI.CreateWindow(config)
                 return HttpService:JSONDecode(readfile(configPath(nameInput.Value)))
             end)
             if ok and type(result) == "table" then
-                if result.Theme and THEMES[result.Theme] then MonaUI.SetTheme(result.Theme) end
+                if result.Theme and THEMES[result.Theme] then VavilonUI.SetTheme(result.Theme) end
                 if type(result.Values) == "table" then
                     for _, el in ipairs(window.Elements) do
                         local v = result.Values[el.configKey]
@@ -1207,25 +1207,25 @@ end
 -- ------------------------------------------------------------
 -- Глобальная смена темы
 -- ------------------------------------------------------------
-function MonaUI.SetTheme(name)
+function VavilonUI.SetTheme(name)
     local t = THEMES[name]
     if not t then return false end
-    MonaUI.CurrentTheme = name
+    VavilonUI.CurrentTheme = name
     for _, hookFn in ipairs(themeHooks) do
         pcall(hookFn, t)
     end
     return true
 end
 
-function MonaUI.SetSoundsEnabled(state)
-    MonaUI.SoundsEnabled = state and true or false
+function VavilonUI.SetSoundsEnabled(state)
+    VavilonUI.SoundsEnabled = state and true or false
 end
 
-function MonaUI:GetThemeList()
+function VavilonUI:GetThemeList()
     local names = {}
     for name in pairs(THEMES) do table.insert(names, name) end
     table.sort(names)
     return names
 end
 
-return MonaUI
+return VavilonUI
