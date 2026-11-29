@@ -39,7 +39,7 @@ local THEMES = {
     ["Strawberry Lemonade"] = { Main = Color3.fromRGB(255, 235, 235), Sidebar = Color3.fromRGB(255, 210, 145), Content = Color3.fromRGB(255, 250, 235), Panel = Color3.fromRGB(255, 225, 200), Accent = Color3.fromRGB(255, 130, 150), AccentLight = Color3.fromRGB(255, 225, 200), Text = Color3.fromRGB(200, 80, 100) },
     ["Ocean Breeze"]        = { Main = Color3.fromRGB(205, 240, 250), Sidebar = Color3.fromRGB(130, 210, 235), Content = Color3.fromRGB(230, 248, 252), Panel = Color3.fromRGB(190, 230, 245), Accent = Color3.fromRGB(50, 165, 210),  AccentLight = Color3.fromRGB(180, 225, 245), Text = Color3.fromRGB(35, 115, 155) },
     ["Peach Fuzz"]          = { Main = Color3.fromRGB(255, 230, 215), Sidebar = Color3.fromRGB(255, 185, 155), Content = Color3.fromRGB(255, 244, 235), Panel = Color3.fromRGB(255, 215, 195), Accent = Color3.fromRGB(245, 145, 115), AccentLight = Color3.fromRGB(255, 220, 205), Text = Color3.fromRGB(200, 95, 70) },
-    ["Midnight"]            = { Main = Color3.fromRGB(24, 26, 33), Sidebar = Color3.fromRGB(17, 19, 25), Content = Color3.fromRGB(31, 34, 42), Panel = Color3.fromRGB(45, 49, 60), Accent = Color3.fromRGB(130, 165, 255), AccentLight = Color3.fromRGB(55, 60, 74), Text = Color3.fromRGB(225, 229, 240), Outline = Color3.fromRGB(70, 76, 92) },
+    ["Midnight"]            = { Main = Color3.fromRGB(12, 14, 22), Sidebar = Color3.fromRGB(8, 9, 15), Content = Color3.fromRGB(17, 20, 30), Panel = Color3.fromRGB(28, 32, 44), Accent = Color3.fromRGB(85, 140, 255), AccentLight = Color3.fromRGB(38, 46, 64), Text = Color3.fromRGB(238, 241, 248), Outline = Color3.fromRGB(60, 80, 120) },
 }
 
 local VavilonUI = {
@@ -49,6 +49,7 @@ local VavilonUI = {
     ConfigFolder = "VavilonConfigs",
     TextOverride = nil,
     AccentOverride = nil,
+    StrokeOverride = nil,
 }
 
 local themeHooks = {}   -- функции перерисовки при смене темы
@@ -64,21 +65,25 @@ local function darken(color, amount)
     )
 end
 
+local GOLD_STROKE = Color3.fromRGB(212, 175, 55)
+
 local function withOutline(t)
-    if t.Outline then return t end
+    if t.Outline and t.TextStroke then return t end
     local copy = {}
     for k, v in pairs(t) do copy[k] = v end
-    copy.Outline = darken(t.Text, 0.25)
+    if not copy.Outline then copy.Outline = darken(t.Text, 0.25) end
+    copy.TextStroke = copy.TextStroke or GOLD_STROKE
     return copy
 end
 
 local function theme()
     local t = withOutline(THEMES[VavilonUI.CurrentTheme] or THEMES["Baby Blue"])
-    if VavilonUI.TextOverride or VavilonUI.AccentOverride then
+    if VavilonUI.TextOverride or VavilonUI.AccentOverride or VavilonUI.StrokeOverride then
         local copy = {}
         for k, v in pairs(t) do copy[k] = v end
         if VavilonUI.TextOverride then copy.Text = VavilonUI.TextOverride end
         if VavilonUI.AccentOverride then copy.Accent = VavilonUI.AccentOverride end
+        if VavilonUI.StrokeOverride then copy.TextStroke = VavilonUI.StrokeOverride end
         return copy
     end
     return t
@@ -103,6 +108,44 @@ local function tween(obj, time, props, style, dir)
     local t = TweenService:Create(obj, TweenInfo.new(time, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props)
     t:Play()
     return t
+end
+
+local function addTextStroke(label, thickness)
+    local stroke = Instance.new("UIStroke")
+    stroke.Thickness = thickness or 1
+    stroke.Color = theme().TextStroke
+    stroke.Parent = label
+    addThemeHook(function(t)
+        stroke.Color = t.TextStroke
+    end)
+    return stroke
+end
+
+local function hexToRgb(hex)
+    local clean = tostring(hex or ""):gsub("#", "")
+    if #clean == 6 and clean:match("^[%x]+$") then
+        return tonumber(clean:sub(1, 2), 16) / 255, tonumber(clean:sub(3, 4), 16) / 255, tonumber(clean:sub(5, 6), 16) / 255
+    end
+    return 1, 1, 1
+end
+
+local function rgbToHsv(r, g, b)
+    local max, min = math.max(r, g, b), math.min(r, g, b)
+    local delta = max - min
+    local h = 0
+    if delta > 0 then
+        if max == r then
+            h = ((g - b) / delta) % 6
+        elseif max == g then
+            h = (b - r) / delta + 2
+        else
+            h = (r - g) / delta + 4
+        end
+        h = h / 6
+        if h < 0 then h = h + 1 end
+    end
+    local s = max == 0 and 0 or delta / max
+    return h, s, max
 end
 
 -- ------------------------------------------------------------
@@ -259,12 +302,13 @@ function VavilonUI.CreateWindow(config)
     title.Position = UDim2.new(0, 16, 0, 0)
     title.BackgroundTransparency = 1
     title.Text = window.Title
-    title.TextColor3 = theme().Accent
+    title.TextColor3 = theme().Text
     title.Font = Enum.Font.FredokaOne
     title.TextSize = 22
     title.TextXAlignment = Enum.TextXAlignment.Left
     title.ZIndex = 51
     title.Parent = topBar
+    addTextStroke(title, 1.4)
 
     local closeBtn = Instance.new("TextButton")
     closeBtn.Name = "CloseButton"
@@ -280,6 +324,7 @@ function VavilonUI.CreateWindow(config)
     closeBtn.ZIndex = 51
     closeBtn.Parent = topBar
     corner(closeBtn, 8)
+    addTextStroke(closeBtn, 1)
     closeBtn.MouseEnter:Connect(function()
         tween(closeBtn, 0.1, { BackgroundTransparency = 0 })
         playHover()
@@ -295,7 +340,7 @@ function VavilonUI.CreateWindow(config)
     -- sidebar
     local sidebar = Instance.new("Frame")
     sidebar.Size = UDim2.new(0, 185, 1, -42)
-    sidebar.Position = UDim2.new(0, 0, 0, 42)
+    sidebar.Position = UDim2.new(1, -185, 0, 42)
     sidebar.BackgroundColor3 = theme().Sidebar
     sidebar.BorderSizePixel = 0
     sidebar.Parent = main
@@ -324,8 +369,8 @@ function VavilonUI.CreateWindow(config)
 
     -- content
     local content = Instance.new("Frame")
-    content.Size = UDim2.new(1, -205, 1, -58)
-    content.Position = UDim2.new(0, 195, 0, 46)
+    content.Size = UDim2.new(1, -215, 1, -58)
+    content.Position = UDim2.new(0, 10, 0, 46)
     content.BackgroundColor3 = theme().Content
     content.BorderSizePixel = 0
     content.Parent = main
@@ -341,6 +386,46 @@ function VavilonUI.CreateWindow(config)
     window._gui = screenGui
     window._main = main
     window._pageHolder = pageHolder
+
+    -- resize grip (right-bottom corner)
+    local resizeGrip = Instance.new("TextButton")
+    resizeGrip.Name = "ResizeGrip"
+    resizeGrip.Size = UDim2.new(0, 20, 0, 20)
+    resizeGrip.Position = UDim2.new(1, -22, 1, -22)
+    resizeGrip.BackgroundTransparency = 1
+    resizeGrip.Text = "◢"
+    resizeGrip.ZIndex = 60
+    resizeGrip.Parent = main
+    resizeGrip.TextColor3 = theme().Text
+    resizeGrip.TextTransparency = 0.45
+    resizeGrip.TextSize = 13
+    resizeGrip.Font = Enum.Font.GothamBold
+    resizeGrip.AutoButtonColor = false
+
+    local resizing, resizeStart, startSize, resizeConn
+    resizeGrip.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            resizing = true
+            resizeStart = input.Position
+            startSize = main.AbsoluteSize
+            if resizeConn then resizeConn:Disconnect() end
+            resizeConn = UserInputService.InputChanged:Connect(function(move)
+                if not resizing then return end
+                if move.UserInputType ~= Enum.UserInputType.MouseMovement and move.UserInputType ~= Enum.UserInputType.Touch then return end
+                local delta = move.Position - resizeStart
+                local w = math.clamp(math.floor(startSize.X + delta.X), 480, 1400)
+                local h = math.clamp(math.floor(startSize.Y + delta.Y), 330, 900)
+                main.Size = UDim2.fromOffset(w, h)
+            end)
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            resizing = false
+            if resizeConn then resizeConn:Disconnect() resizeConn = nil end
+        end
+    end)
 
     -- drag
     local dragging, dragStart, startPos, dragConn
@@ -379,7 +464,7 @@ function VavilonUI.CreateWindow(config)
         main.BackgroundColor3 = t.Main
         sidebar.BackgroundColor3 = t.Sidebar
         content.BackgroundColor3 = t.Content
-        title.TextColor3 = t.Accent
+        title.TextColor3 = t.Text
         mainStroke.Color = t.Outline
         closeBtn.BackgroundColor3 = t.Panel
         closeBtn.TextColor3 = t.Text
@@ -454,20 +539,285 @@ function VavilonUI.CreateWindow(config)
     end
 
     -- --------------------------------------------------------
+    -- Круглый пикер цвета (окно с кругом/квадратом выбора)
+    -- --------------------------------------------------------
+    local pickerGui
+    local pickerConns = {}
+
+    local function closeColorPicker()
+        for _, conn in ipairs(pickerConns) do
+            pcall(function() conn:Disconnect() end)
+        end
+        pickerConns = {}
+        if pickerGui then
+            pickerGui:Destroy()
+            pickerGui = nil
+        end
+    end
+
+    local function openColorPicker(startHex, onPick)
+        closeColorPicker()
+
+        local holder = Instance.new("Frame")
+        holder.Name = "_vavilon_colorpicker"
+        holder.Size = UDim2.fromOffset(236, 250)
+        holder.Position = UDim2.new(0.5, 0, 0.5, 0)
+        holder.AnchorPoint = Vector2.new(0.5, 0.5)
+        holder.BackgroundColor3 = theme().Panel
+        holder.BorderSizePixel = 0
+        holder.ZIndex = 200
+        holder.Parent = screenGui
+        corner(holder, 12)
+
+        local holderStroke = Instance.new("UIStroke")
+        holderStroke.Thickness = 1.5
+        holderStroke.Transparency = 0.3
+        holderStroke.Color = theme().Outline
+        holderStroke.Parent = holder
+
+        local header = Instance.new("TextLabel")
+        header.Size = UDim2.new(1, -46, 0, 28)
+        header.Position = UDim2.new(0, 12, 0, 2)
+        header.BackgroundTransparency = 1
+        header.Text = "Color"
+        header.TextColor3 = theme().Text
+        header.Font = Enum.Font.GothamBold
+        header.TextSize = 13
+        header.TextXAlignment = Enum.TextXAlignment.Left
+        header.ZIndex = 201
+        header.Parent = holder
+        addTextStroke(header, 1)
+
+        local closeP = Instance.new("TextButton")
+        closeP.Size = UDim2.new(0, 24, 0, 24)
+        closeP.Position = UDim2.new(1, -30, 0, 3)
+        closeP.BackgroundColor3 = theme().AccentLight
+        closeP.Text = "✕"
+        closeP.TextColor3 = theme().Text
+        closeP.Font = Enum.Font.GothamBold
+        closeP.TextSize = 12
+        closeP.AutoButtonColor = false
+        closeP.ZIndex = 201
+        closeP.Parent = holder
+        corner(closeP, 8)
+        closeP.MouseButton1Click:Connect(function()
+            playClick()
+            closeColorPicker()
+        end)
+
+        local h0, s0, v0 = rgbToHsv(hexToRgb(startHex))
+        local hue, sat, val = h0 or 0, s0 or 1, v0 or 1
+
+        local svBack = Instance.new("Frame")
+        svBack.Size = UDim2.new(1, -24, 0, 128)
+        svBack.Position = UDim2.new(0, 12, 0, 34)
+        svBack.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
+        svBack.BorderSizePixel = 0
+        svBack.ZIndex = 201
+        svBack.Parent = holder
+        corner(svBack, 8)
+
+        local whiteGrad = Instance.new("UIGradient")
+        whiteGrad.Transparency = NumberSequence.new(0, 1)
+        whiteGrad.Parent = svBack
+
+        local blackOverlay = Instance.new("Frame")
+        blackOverlay.Size = UDim2.fromScale(1, 1)
+        blackOverlay.BackgroundColor3 = Color3.new(0, 0, 0)
+        blackOverlay.BorderSizePixel = 0
+        blackOverlay.ZIndex = 202
+        blackOverlay.Parent = svBack
+        corner(blackOverlay, 8)
+
+        local blackGrad = Instance.new("UIGradient")
+        blackGrad.Rotation = 90
+        blackGrad.Transparency = NumberSequence.new(1, 0)
+        blackGrad.Parent = blackOverlay
+
+        local svCursor = Instance.new("Frame")
+        svCursor.Size = UDim2.fromOffset(12, 12)
+        svCursor.AnchorPoint = Vector2.new(0.5, 0.5)
+        svCursor.BackgroundColor3 = Color3.new(1, 1, 1)
+        svCursor.BorderSizePixel = 0
+        svCursor.ZIndex = 203
+        svCursor.Parent = svBack
+        corner(svCursor, 6)
+
+        local hueBar = Instance.new("Frame")
+        hueBar.Size = UDim2.new(1, -24, 0, 14)
+        hueBar.Position = UDim2.new(0, 12, 0, 172)
+        hueBar.BorderSizePixel = 0
+        hueBar.ZIndex = 201
+        hueBar.Parent = holder
+        corner(hueBar, 7)
+
+        local hueGrad = Instance.new("UIGradient")
+        hueGrad.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 0, 0)),
+            ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 255, 0)),
+            ColorSequenceKeypoint.new(0.33, Color3.fromRGB(0, 255, 0)),
+            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0, 255, 255)),
+            ColorSequenceKeypoint.new(0.67, Color3.fromRGB(0, 0, 255)),
+            ColorSequenceKeypoint.new(0.83, Color3.fromRGB(255, 0, 255)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 0, 0)),
+        })
+        hueGrad.Parent = hueBar
+
+        local hueCursor = Instance.new("Frame")
+        hueCursor.Size = UDim2.new(0, 4, 1, 4)
+        hueCursor.AnchorPoint = Vector2.new(0.5, 0.5)
+        hueCursor.BackgroundColor3 = Color3.new(1, 1, 1)
+        hueCursor.BorderSizePixel = 0
+        hueCursor.ZIndex = 203
+        hueCursor.Parent = hueBar
+        corner(hueCursor, 2)
+
+        local preview = Instance.new("Frame")
+        preview.Size = UDim2.new(0, 30, 0, 30)
+        preview.Position = UDim2.new(0, 12, 1, -40)
+        preview.BorderSizePixel = 0
+        preview.ZIndex = 201
+        preview.Parent = holder
+        corner(preview, 8)
+
+        local previewStroke = Instance.new("UIStroke")
+        previewStroke.Thickness = 1.5
+        previewStroke.Color = theme().TextStroke
+        previewStroke.Parent = preview
+
+        local hexBox = Instance.new("TextBox")
+        hexBox.Size = UDim2.new(0, 92, 0, 26)
+        hexBox.Position = UDim2.new(0, 52, 1, -37)
+        hexBox.BackgroundColor3 = inputColor()
+        hexBox.BackgroundTransparency = 0.3
+        hexBox.BorderSizePixel = 0
+        hexBox.Text = tostring(startHex or "#FFFFFF")
+        hexBox.PlaceholderText = "#RRGGBB"
+        hexBox.PlaceholderColor3 = theme().Text
+        hexBox.TextColor3 = theme().Text
+        hexBox.Font = Enum.Font.Gotham
+        hexBox.TextSize = 12
+        hexBox.ClearTextOnFocus = false
+        hexBox.TextXAlignment = Enum.TextXAlignment.Center
+        hexBox.ZIndex = 201
+        hexBox.Parent = holder
+        corner(hexBox, 6)
+
+        local function updateColor()
+            local color = Color3.fromHSV(hue, sat, val)
+            preview.BackgroundColor3 = color
+            svBack.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
+            svCursor.Position = UDim2.new(sat, 0, 1 - val, 0)
+            hueCursor.Position = UDim2.new(hue, 0, 0.5, 0)
+            local hex = string.format("#%02X%02X%02X",
+                math.floor(color.R * 255 + 0.5),
+                math.floor(color.G * 255 + 0.5),
+                math.floor(color.B * 255 + 0.5))
+            hexBox.Text = hex
+            if onPick then pcall(onPick, hex) end
+        end
+        updateColor()
+
+        hexBox.FocusLost:Connect(function(enterPressed)
+            if not enterPressed then return end
+            local clean = tostring(hexBox.Text):gsub("#", "")
+            if #clean == 6 and clean:match("^[%x]+$") then
+                hue, sat, val = rgbToHsv(hexToRgb("#" .. clean))
+            end
+            updateColor()
+        end)
+
+        local function track(conn)
+            table.insert(pickerConns, conn)
+            return conn
+        end
+
+        local draggingSv = false
+        local function applySv(input)
+            local pos = svBack.AbsolutePosition
+            local size = svBack.AbsoluteSize
+            if size.X <= 0 or size.Y <= 0 then return end
+            sat = math.clamp((input.Position.X - pos.X) / size.X, 0, 1)
+            val = math.clamp(1 - (input.Position.Y - pos.Y) / size.Y, 0, 1)
+            updateColor()
+        end
+        svBack.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                draggingSv = true
+                applySv(input)
+            end
+        end)
+        track(UserInputService.InputChanged:Connect(function(move)
+            if draggingSv and (move.UserInputType == Enum.UserInputType.MouseMovement or move.UserInputType == Enum.UserInputType.Touch) then
+                applySv(move)
+            end
+        end))
+
+        local draggingHue = false
+        local function applyHue(input)
+            local pos = hueBar.AbsolutePosition
+            local size = hueBar.AbsoluteSize
+            if size.X <= 0 then return end
+            hue = math.clamp((input.Position.X - pos.X) / size.X, 0, 1)
+            updateColor()
+        end
+        hueBar.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                draggingHue = true
+                applyHue(input)
+            end
+        end)
+        track(UserInputService.InputChanged:Connect(function(move)
+            if draggingHue and (move.UserInputType == Enum.UserInputType.MouseMovement or move.UserInputType == Enum.UserInputType.Touch) then
+                applyHue(move)
+            end
+        end))
+
+        track(UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                draggingSv = false
+                draggingHue = false
+            end
+        end))
+
+        local draggingWin, winStart, winPos, winConn
+        header.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                draggingWin = true
+                winStart = input.Position
+                winPos = holder.Position
+                winConn = UserInputService.InputChanged:Connect(function(move)
+                    if not draggingWin then return end
+                    if move.UserInputType ~= Enum.UserInputType.MouseMovement and move.UserInputType ~= Enum.UserInputType.Touch then return end
+                    local delta = move.Position - winStart
+                    holder.Position = UDim2.new(winPos.X.Scale, winPos.X.Offset + delta.X, winPos.Y.Scale, winPos.Y.Offset + delta.Y)
+                end)
+            end
+        end)
+        track(UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                draggingWin = false
+                if winConn then winConn:Disconnect() winConn = nil end
+            end
+        end))
+    end
+
+    -- --------------------------------------------------------
     -- Контролы: фабрика, привязывается к каждой вкладке
     -- --------------------------------------------------------
     local function attachControls(tab, panel)
 
         function tab:AddSection(text)
             local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, -16, 0, 24)
+            lbl.Size = UDim2.new(1, -16, 0, 20)
             lbl.BackgroundTransparency = 1
             lbl.Text = text
             lbl.TextColor3 = theme().Accent
             lbl.Font = Enum.Font.GothamBold
-            lbl.TextSize = 13
+            lbl.TextSize = 12
             lbl.TextXAlignment = Enum.TextXAlignment.Left
             lbl.Parent = panel
+            addTextStroke(lbl, 1)
 
             addThemeHook(function(t)
                 if window.Destroyed then return end
@@ -487,6 +837,7 @@ function VavilonUI.CreateWindow(config)
             lbl.TextWrapped = true
             lbl.TextXAlignment = Enum.TextXAlignment.Left
             lbl.Parent = panel
+            addTextStroke(lbl, 1)
 
             local element = {}
             addThemeHook(function(t)
@@ -504,7 +855,7 @@ function VavilonUI.CreateWindow(config)
             local value = default and true or false
 
             local row = Instance.new("Frame")
-            row.Size = UDim2.new(1, -16, 0, 32)
+            row.Size = UDim2.new(1, -16, 0, 28)
             row.BackgroundTransparency = 1
             row.Parent = panel
 
@@ -517,25 +868,26 @@ function VavilonUI.CreateWindow(config)
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
             label.Parent = row
+            addTextStroke(label, 1)
 
             local container = Instance.new("TextButton")
-            container.Size = UDim2.new(0, 44, 0, 24)
-            container.Position = UDim2.new(1, -46, 0.5, -12)
+            container.Size = UDim2.new(0, 40, 0, 22)
+            container.Position = UDim2.new(1, -42, 0.5, -11)
             container.BackgroundColor3 = value and theme().Accent or Color3.fromRGB(200, 200, 210)
             container.BackgroundTransparency = value and 0.3 or 0.4
             container.BorderSizePixel = 0
             container.Text = ""
             container.AutoButtonColor = false
             container.Parent = row
-            corner(container, 12)
+            corner(container, 11)
 
             local thumb = Instance.new("Frame")
-            thumb.Size = UDim2.new(0, 18, 0, 18)
-            thumb.Position = value and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9)
+            thumb.Size = UDim2.new(0, 16, 0, 16)
+            thumb.Position = value and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8)
             thumb.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
             thumb.BorderSizePixel = 0
             thumb.Parent = container
-            corner(thumb, 9)
+            corner(thumb, 8)
 
             local thumbScale = Instance.new("UIScale")
             thumbScale.Scale = 1
@@ -547,7 +899,7 @@ function VavilonUI.CreateWindow(config)
                 local t = theme()
                 container.BackgroundColor3 = value and t.Accent or Color3.fromRGB(200, 200, 210)
                 container.BackgroundTransparency = value and 0.3 or 0.4
-                tween(thumb, 0.15, { Position = value and UDim2.new(1, -21, 0.5, -9) or UDim2.new(0, 3, 0.5, -9) })
+                tween(thumb, 0.15, { Position = value and UDim2.new(1, -19, 0.5, -8) or UDim2.new(0, 3, 0.5, -8) })
             end
 
             addThemeHook(function(t)
@@ -617,6 +969,7 @@ function VavilonUI.CreateWindow(config)
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
             label.Parent = row
+            addTextStroke(label, 1)
 
             local valBox = Instance.new("TextBox")
             valBox.Size = UDim2.new(0, 62, 0, 24)
@@ -720,7 +1073,7 @@ function VavilonUI.CreateWindow(config)
             items = items or {}
 
             local row = Instance.new("Frame")
-            row.Size = UDim2.new(1, -16, 0, 40)
+            row.Size = UDim2.new(1, -16, 0, 36)
             row.BackgroundTransparency = 1
             row.Parent = panel
 
@@ -733,10 +1086,11 @@ function VavilonUI.CreateWindow(config)
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
             label.Parent = row
+            addTextStroke(label, 1)
 
             local main = Instance.new("TextButton")
-            main.Size = UDim2.new(0, 158, 0, 30)
-            main.Position = UDim2.new(1, -160, 0.5, -15)
+            main.Size = UDim2.new(0, 158, 0, 28)
+            main.Position = UDim2.new(1, -160, 0.5, -14)
             main.BackgroundColor3 = inputColor()
             main.BackgroundTransparency = 0.4
             main.Text = default or "..."
@@ -750,7 +1104,7 @@ function VavilonUI.CreateWindow(config)
             local open = false
             local scroll = Instance.new("ScrollingFrame")
             scroll.Size = UDim2.new(0, 158, 0, math.min(#items * 26, 120))
-            scroll.Position = UDim2.new(1, -160, 0, 38)
+            scroll.Position = UDim2.new(1, -160, 0, 34)
             scroll.BackgroundColor3 = theme().Panel
             scroll.BackgroundTransparency = 0.05
             scroll.BorderSizePixel = 0
@@ -849,6 +1203,7 @@ function VavilonUI.CreateWindow(config)
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
             label.Parent = row
+            addTextStroke(label, 1)
 
             local btn = Instance.new("TextButton")
             btn.Size = UDim2.new(0, 92, 0, 28)
@@ -904,7 +1259,7 @@ function VavilonUI.CreateWindow(config)
 
         function tab:AddButton(text, callback)
             local btn = Instance.new("TextButton")
-            btn.Size = UDim2.new(1, -16, 0, 32)
+            btn.Size = UDim2.new(1, -16, 0, 28)
             btn.BackgroundColor3 = inputColor()
             btn.BackgroundTransparency = 0.35
             btn.Text = text
@@ -923,7 +1278,7 @@ function VavilonUI.CreateWindow(config)
             local btnStroke = Instance.new("UIStroke")
             btnStroke.Thickness = 1
             btnStroke.Transparency = 0.55
-            btnStroke.Color = theme().Outline
+            btnStroke.Color = theme().TextStroke
             btnStroke.Parent = btn
 
             local btnScale = Instance.new("UIScale")
@@ -956,7 +1311,7 @@ function VavilonUI.CreateWindow(config)
                 if window.Destroyed then return end
                 btn.TextColor3 = t.Text
                 btn.BackgroundColor3 = inputColor()
-                btnStroke.Color = t.Outline
+                btnStroke.Color = t.TextStroke
             end)
             return btn
         end
@@ -976,6 +1331,7 @@ function VavilonUI.CreateWindow(config)
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
             label.Parent = row
+            addTextStroke(label, 1)
 
             local box = Instance.new("TextBox")
             box.Size = UDim2.new(0.52, 0, 0, 28)
@@ -1032,6 +1388,7 @@ function VavilonUI.CreateWindow(config)
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
             label.Parent = row
+            addTextStroke(label, 1)
 
             local box = Instance.new("TextBox")
             box.Size = UDim2.new(0.38, 0, 0, 28)
@@ -1048,12 +1405,20 @@ function VavilonUI.CreateWindow(config)
             box.Parent = row
             corner(box, 6)
 
-            local swatch = Instance.new("Frame")
+            local swatch = Instance.new("TextButton")
             swatch.Size = UDim2.new(0, 28, 0, 28)
             swatch.Position = UDim2.new(1, -30, 0.5, -14)
             swatch.BorderSizePixel = 0
+            swatch.Text = ""
+            swatch.AutoButtonColor = false
+            swatch.ZIndex = 5
             swatch.Parent = row
-            corner(swatch, 6)
+            corner(swatch, 14)
+
+            local swatchStroke = Instance.new("UIStroke")
+            swatchStroke.Thickness = 1.5
+            swatchStroke.Color = theme().TextStroke
+            swatchStroke.Parent = swatch
 
             local element = { Value = defaultHex or "#FFFFFF" }
 
@@ -1075,6 +1440,13 @@ function VavilonUI.CreateWindow(config)
 
             applyHex(element.Value, true)
 
+            swatch.MouseButton1Click:Connect(function()
+                playClick()
+                openColorPicker(element.Value, function(hex)
+                    applyHex(hex, false)
+                end)
+            end)
+
             box.FocusLost:Connect(function(enterPressed)
                 if enterPressed and not applyHex(box.Text) then
                     box.Text = element.Value
@@ -1086,6 +1458,7 @@ function VavilonUI.CreateWindow(config)
                 label.TextColor3 = t.Text
                 box.TextColor3 = t.Text
                 box.BackgroundColor3 = inputColor()
+                swatchStroke.Color = t.TextStroke
             end)
 
             return registerElement(element, configKey or text,
@@ -1104,16 +1477,27 @@ function VavilonUI.CreateWindow(config)
 
         local btn = Instance.new("TextButton")
         btn.Name = name .. "_btn"
-        btn.Size = UDim2.new(1, 0, 0, 40)
+        btn.Size = UDim2.new(1, 0, 0, 32)
         btn.BackgroundColor3 = theme().AccentLight
         btn.BorderSizePixel = 0
         btn.Text = name
         btn.TextColor3 = theme().Text
         btn.Font = Enum.Font.GothamBold
-        btn.TextSize = 13
+        btn.TextSize = 12
         btn.AutoButtonColor = false
         btn.Parent = tabHolder
         corner(btn, 9)
+        addTextStroke(btn, 1)
+
+        local tabGrad = Instance.new("UIGradient")
+        tabGrad.Rotation = 90
+        tabGrad.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(205, 205, 205))
+        tabGrad.Parent = btn
+
+        local tabScale = Instance.new("UIScale")
+        tabScale.Scale = 1
+        tabScale.Parent = btn
+
         window._tabButtons[name] = btn
 
         local page = Instance.new("Frame")
@@ -1180,12 +1564,14 @@ function VavilonUI.CreateWindow(config)
 
         btn.MouseEnter:Connect(function()
             tween(btn, 0.12, { BackgroundColor3 = theme().Accent })
+            tween(tabScale, 0.12, { Scale = 1.04 })
             playHover()
         end)
         btn.MouseLeave:Connect(function()
             local t = theme()
             local selected = (window._activeTab == name)
             tween(btn, 0.12, { BackgroundColor3 = selected and t.Accent or t.AccentLight })
+            tween(tabScale, 0.12, { Scale = 1 })
         end)
         btn.MouseButton1Click:Connect(function()
             playClick()
@@ -3194,13 +3580,21 @@ local function applyAccentOverride(hex)
     VavilonUI.SetTheme(VavilonUI.CurrentTheme)
 end
 
+local function applyStrokeOverride(hex)
+    VavilonUI.StrokeOverride = themeHexToColor(hex)
+    VavilonUI.SetTheme(VavilonUI.CurrentTheme)
+end
+
 themeTab:AddColor("Цвет текста", "#FFFFFF", applyTextOverride, "theme:text_color").OnSet = applyTextOverride
 
 themeTab:AddColor("Цвет акцентов", "#FFFFFF", applyAccentOverride, "theme:accent_color").OnSet = applyAccentOverride
 
+themeTab:AddColor("Цвет обводки", "#D4AF37", applyStrokeOverride, "theme:stroke_color").OnSet = applyStrokeOverride
+
 themeTab:AddButton("Сбросить свои цвета", function()
     VavilonUI.TextOverride = nil
     VavilonUI.AccentOverride = nil
+    VavilonUI.StrokeOverride = nil
     VavilonUI.SetTheme(VavilonUI.CurrentTheme)
 end)
 
