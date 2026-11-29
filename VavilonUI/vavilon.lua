@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.7.0",
+    Version = "1.7.1",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2123,6 +2123,7 @@ local SkinState = {
     Enabled = true,
     PlayAnims = true,
     KnifePlacement = "Default + Folder Rotation",
+    StorageExtras = "Auto",
     Selection = {},
     CustomSoundEnabled = false,
     CustomSoundId = "",
@@ -2411,7 +2412,32 @@ local function runGameSkinScript(st, skinName, parent)
     return ok and willRun
 end
 
-local function applyStorageExtras(st, skinName, attachPart)
+local GUN_STORAGE_TOKENS = {
+    ["double-barrelsg"] = { "db", "doublebarrel" },
+    ["shotgun"] = { "db", "shotgun", "doublebarrel" },
+    ["drum-shotgun"] = { "drum", "shotgun" },
+    ["drumgun"] = { "drum" },
+    ["flamethrower"] = { "ft", "flame" },
+    ["revolver"] = { "rev", "revolver" },
+    ["tacticalshotgun"] = { "tact", "tactical" },
+    ["rpg"] = { "rpg", "rocket", "launcher" },
+}
+
+local function storageModelAllowed(modelName, toolName)
+    local mode = SkinState.StorageExtras or "Auto"
+    if mode ~= "Auto" then return true end
+    local t = norm(toolName or "")
+    if t:find("knife", 1, true) then return false end
+    local tokens = GUN_STORAGE_TOKENS[t]
+    if not tokens then return true end
+    local m = norm(modelName)
+    for _, tok in ipairs(tokens) do
+        if m:find(tok, 1, true) then return true end
+    end
+    return false
+end
+
+local function applyStorageExtras(st, skinName, attachPart, toolName)
     if not skinAssets or not attachPart then return end
     local storage = skinAssets:FindFirstChild("SkinScriptsStorage")
     if not storage then return end
@@ -2431,7 +2457,7 @@ local function applyStorageExtras(st, skinName, attachPart)
     if not (basePart and basePart:IsA("BasePart")) then return end
     local baseCF = basePart.CFrame
     for _, model in ipairs(folder:GetChildren()) do
-        if model:IsA("Model") then
+        if model:IsA("Model") and storageModelAllowed(model.Name, toolName) then
             pcall(function()
                 local copy = model:Clone()
                 copy.Name = "_skinclone"
@@ -2695,9 +2721,14 @@ local function axisAlignRotation(source, defaultPart)
         if det(D[1], D[2], D[3]) * det(S[1], S[2], S[3]) < 0 then
             D[3] = -D[3]
         end
+        local function comp(v, j)
+            if j == 1 then return v.X end
+            if j == 2 then return v.Y end
+            return v.Z
+        end
         local cols = {}
         for j = 1, 3 do
-            cols[j] = S[1][j] * D[1] + S[2][j] * D[2] + S[3][j] * D[3]
+            cols[j] = comp(S[1], j) * D[1] + comp(S[2], j) * D[2] + comp(S[3], j) * D[3]
         end
         return CFrame.fromMatrix(Vector3.new(), cols[1], cols[2], cols[3])
     end)
@@ -2817,7 +2848,7 @@ local function applyKnifeSkin(tool, skinName)
             anchor:Destroy()
             warn("[Vavilon Skins] special weld failed: " .. skinNorm)
         end
-        applyStorageExtras(st, skinName, clone)
+        applyStorageExtras(st, skinName, clone, tool.Name)
         if not runGameSkinScript(st, skinName, tool) then
             playSkinAnimAndSound(st, skinNorm, humanoid)
         end
@@ -2912,7 +2943,7 @@ local function applyKnifeSkin(tool, skinName)
         startCloneTrace(st)
         st.hidden = hideToolParts(tool, clone)
         setStatus("KNIFE: " .. skinName .. " applied")
-        applyStorageExtras(st, skinName, clone)
+        applyStorageExtras(st, skinName, clone, tool.Name)
         if not runGameSkinScript(st, skinName, tool) then
             playSkinAnimAndSound(st, skinNorm, humanoid)
         end
@@ -3217,7 +3248,7 @@ local function applyGunSkin(tool, skinName)
             table.insert(st.welds, weld)
             startCloneTrace(st)
             st.hidden = hideToolParts(tool, clone)
-            applyStorageExtras(st, skinName, clone)
+            applyStorageExtras(st, skinName, clone, tool.Name)
             runGameSkinScript(st, skinName, tool)
             setStatus(tool.Name .. ": skin " .. skinName .. " applied")
         elseif source and copyAppearance(source, findDefaultPart(tool)) then
@@ -3511,6 +3542,27 @@ end, "skins:knife_placement").OnSet = function(v)
     setPlacementMode(v)
 end
 
+local function setExtrasMode(v)
+    SkinState.StorageExtras = v
+    local character = LocalPlayer.Character
+    if character then
+        for _, tool in ipairs(character:GetChildren()) do
+            if tool:IsA("Tool") then
+                tool:SetAttribute("_vavilonSkinSig", nil)
+            end
+        end
+    end
+    if SkinState.Enabled then
+        rescanSkins()
+    end
+end
+
+skinTab:AddDropdown("Storage Extras", { "Auto", "All", "Off" }, SkinState.StorageExtras or "Auto", function(v)
+    setExtrasMode(v)
+end, "skins:storage_extras").OnSet = function(v)
+    setExtrasMode(v)
+end
+
 -- if SkinModules appeared later than the script, pick it up and refresh the list
 task.spawn(function()
     for _ = 1, 30 do
@@ -3735,6 +3787,7 @@ skinTab:AddButton("Copy Skin Diagnostics", function()
 
     add("Vavilon " .. tostring(VavilonUI.Version) .. " PLACEMENT DIAG")
     add("PlacementMode: " .. tostring(SkinState.KnifePlacement))
+    add("StorageExtras: " .. tostring(SkinState.StorageExtras))
     add("SkinModules=" .. tostring(skinModules ~= nil)
         .. " Knives=" .. tostring(knivesFolder ~= nil)
         .. " Meshes=" .. tostring(meshesFolder ~= nil)
@@ -3883,6 +3936,7 @@ skinTab:AddButton("Copy FULL Diagnostics", function()
 
     add("===== VAVILON FULL DIAG " .. tostring(VavilonUI.Version) .. " =====")
     add("PlacementMode: " .. tostring(SkinState.KnifePlacement))
+    add("StorageExtras: " .. tostring(SkinState.StorageExtras))
     add("SkinsEnabled=" .. tostring(SkinState.Enabled) .. " PlayAnims=" .. tostring(SkinState.PlayAnims))
     add("CustomSound=" .. tostring(SkinState.CustomSoundEnabled) .. " preset=" .. tostring(SkinState.CustomPreset) .. " id=" .. tostring(SkinState.CustomSoundId))
     add("HitSound=" .. tostring(SkinState.HitSoundEnabled) .. " preset=" .. tostring(SkinState.HitPreset) .. " id=" .. tostring(SkinState.HitCustomId))
