@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.5.9",
+    Version = "1.6.0",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2125,7 +2125,7 @@ local GUN_OFFSETS = {
 local SkinState = {
     Enabled = true,
     PlayAnims = true,
-    KnifePlacement = "Default CFrame",
+    KnifePlacement = "Default + Folder Rotation",
     Selection = {},
     CustomSoundEnabled = false,
     CustomSoundId = "",
@@ -2507,6 +2507,43 @@ local function knifeSkinData(skinName)
     return data
 end
 
+local function folderRelRotation(source)
+    local ok, rel = pcall(function()
+        if not knivesFolder then return nil end
+        local defMesh = knivesFolder:FindFirstChild("Default")
+        if not (defMesh and defMesh:IsA("BasePart")) then return nil end
+        local srcCF = source:IsA("BasePart") and source.CFrame or source:GetPivot()
+        return defMesh.CFrame.Rotation:Inverse() * srcCF.Rotation
+    end)
+    if ok then return rel end
+    return nil
+end
+
+local function axisAlignRotation(source, defaultPart)
+    local ok, rot = pcall(function()
+        if not (source:IsA("BasePart") and defaultPart:IsA("BasePart")) then return nil end
+        local axes = { Vector3.new(1, 0, 0), Vector3.new(0, 1, 0), Vector3.new(0, 0, 1) }
+        local function longAxis(size)
+            local best, bestV = 1, size.X
+            if size.Y > bestV then best, bestV = 2, size.Y end
+            if size.Z > bestV then best, bestV = 3, size.Z end
+            return best
+        end
+        local sa, da = longAxis(source.Size), longAxis(defaultPart.Size)
+        if sa == da then return CFrame.new() end
+        local from, to = axes[sa], axes[da]
+        local dot = from:Dot(to)
+        if dot < -0.999 then
+            local perp = Vector3.new(1, 0, 0)
+            if math.abs(from.X) > 0.9 then perp = Vector3.new(0, 1, 0) end
+            return CFrame.fromAxisAngle(perp, math.pi)
+        end
+        return CFrame.fromAxisAngle(from:Cross(to).Unit, math.acos(math.clamp(dot, -1, 1)))
+    end)
+    if ok then return rot end
+    return nil
+end
+
 local function applyKnifeSkin(tool, skinName)
     local character = tool.Parent
     if not character then return end
@@ -2599,26 +2636,23 @@ local function applyKnifeSkin(tool, skinName)
         end
         local ok = false
         local dataCF = (skinData and typeof(skinData.CFrame) == "CFrame") and skinData.CFrame or nil
-        local mode = norm(SkinState.KnifePlacement or "Default CFrame")
+        local mode = norm(SkinState.KnifePlacement or "Default + Folder Rotation")
+        local function isMode(name) return mode == norm(name) end
         local target
-        if mode == "gamedata" then
+        if isMode("Game Data") then
             target = defaultPart.CFrame * (dataCF or DEFAULT_STANDARD_KNIFE_OFFSET) * userKnifeOffset(skinNorm)
-        elseif mode == "gamedatainverse" then
+        elseif isMode("Game Data Inverse") then
             target = defaultPart.CFrame * (dataCF and dataCF:Inverse() or DEFAULT_STANDARD_KNIFE_OFFSET) * userKnifeOffset(skinNorm)
-        elseif mode == "defaultgrip" then
+        elseif isMode("Default + Grip (-90)") then
             target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * userKnifeOffset(skinNorm)
-        elseif mode == "folderrotation" then
-            local rel = CFrame.new()
-            pcall(function()
-                if not knivesFolder then return end
-                local defMesh = knivesFolder:FindFirstChild("Default")
-                if not (defMesh and defMesh:IsA("BasePart")) then return end
-                local srcCF = source:IsA("BasePart") and source.CFrame or source:GetPivot()
-                rel = defMesh.CFrame.Rotation:Inverse() * srcCF.Rotation
-            end)
+        elseif isMode("Folder Rotation") then
+            local rel = folderRelRotation(source) or CFrame.new()
             target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * rel * userKnifeOffset(skinNorm)
-        else
+        elseif isMode("Default CFrame") then
             target = defaultPart.CFrame * userKnifeOffset(skinNorm)
+        else
+            local rel = folderRelRotation(source) or axisAlignRotation(source, defaultPart) or CFrame.new()
+            target = defaultPart.CFrame * rel * userKnifeOffset(skinNorm)
         end
         local ourHandle = tool:FindFirstChild("Handle")
         if source:IsA("Tool") and ourHandle and ourHandle:IsA("BasePart") then
@@ -3216,7 +3250,7 @@ knifeDropdown.OnSet = function(v)
     setSkinFor("[Knife]", v)
 end
 
-local PLACEMENT_MODES = { "Default CFrame", "Default + Grip", "Game Data", "Game Data Inverse", "Folder Rotation" }
+local PLACEMENT_MODES = { "Default + Folder Rotation", "Default CFrame", "Default + Grip (-90)", "Folder Rotation", "Game Data", "Game Data Inverse" }
 
 local function setPlacementMode(v)
     SkinState.KnifePlacement = v
