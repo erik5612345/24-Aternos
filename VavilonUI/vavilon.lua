@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.5.6",
+    Version = "1.5.7",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2598,6 +2598,16 @@ local function applyKnifeSkin(tool, skinName)
         end
         local ok = false
         local target = defaultPart.CFrame * (offset or DEFAULT_STANDARD_KNIFE_OFFSET) * userKnifeOffset(skinNorm)
+        if not offset then
+            pcall(function()
+                if not knivesFolder then return end
+                local defMesh = knivesFolder:FindFirstChild("Default")
+                if not (defMesh and defMesh:IsA("BasePart")) then return end
+                local srcCF = source:IsA("BasePart") and source.CFrame or source:GetPivot()
+                local rel = defMesh.CFrame.Rotation:Inverse() * srcCF.Rotation
+                target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * rel * userKnifeOffset(skinNorm)
+            end)
+        end
         local ourHandle = tool:FindFirstChild("Handle")
         if source:IsA("Tool") and ourHandle and ourHandle:IsA("BasePart") then
             local srcGrip = source.Grip
