@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.6.8",
+    Version = "1.6.9",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2612,13 +2612,13 @@ local function weldCloneToPart(st, clone, basePart)
         return true
     elseif clone:IsA("BasePart") then
         harden(clone)
-        clone.Parent = basePart
         local weld = Instance.new("Weld")
         weld.Part0 = basePart
         weld.Part1 = clone
         weld.C0 = CFrame.new()
         weld.C1 = clone.CFrame:ToObjectSpace(basePart.CFrame)
         weld.Parent = clone
+        clone.Parent = basePart
         table.insert(st.welds, weld)
         table.insert(st.clones, clone)
         return true
@@ -2703,6 +2703,44 @@ local function axisAlignRotation(source, defaultPart)
     end)
     if ok then return rot end
     return nil
+end
+
+local function placeAssemblyRigid(clone, target)
+    if clone:IsA("Model") then
+        clone:PivotTo(target)
+        return
+    end
+    if not clone:IsA("BasePart") then return end
+    local offs = {}
+    for _, d in ipairs(clone:GetDescendants()) do
+        if d:IsA("BasePart") and d ~= clone then
+            offs[d] = clone.CFrame:ToObjectSpace(d.CFrame)
+        end
+    end
+    clone.CFrame = target
+    for d, off in pairs(offs) do
+        d.CFrame = target * off
+    end
+end
+
+local function startCloneTrace(st)
+    st.trace = {}
+    local function snap(tag)
+        local cl = st.clones and st.clones[1]
+        if not (cl and cl.Parent) then
+            table.insert(st.trace, tag .. " no-clone")
+            return
+        end
+        local cf = cl:IsA("BasePart") and cl.CFrame or cl:GetPivot()
+        local tr = cl:IsA("BasePart") and (" transp=" .. tostring(cl.Transparency)) or ""
+        table.insert(st.trace, tag .. " pos=" .. tostring(cf.Position) .. tr)
+    end
+    snap("apply")
+    for _, dt in ipairs({ 0.1, 0.5, 1.5 }) do
+        task.delay(dt, function()
+            if st and st.clones then pcall(snap, "+" .. dt .. "s") end
+        end)
+    end
 end
 
 local function applyKnifeSkin(tool, skinName)
@@ -2813,6 +2851,7 @@ local function applyKnifeSkin(tool, skinName)
         end)
     end
     fine = fine or CFrame.new()
+    local rel = nil
     local target
     if isMode("Game Data") then
         target = defaultPart.CFrame * (dataCF or DEFAULT_STANDARD_KNIFE_OFFSET) * fine * userKnifeOffset(skinNorm)
@@ -2823,10 +2862,10 @@ local function applyKnifeSkin(tool, skinName)
     elseif isMode("Default + Grip (-90)") then
         target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * fine * userKnifeOffset(skinNorm)
     elseif isMode("Folder Rotation") then
-        local rel = folderRelRotation(source) or CFrame.new()
+        rel = folderRelRotation(source) or CFrame.new()
         target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * rel * fine * userKnifeOffset(skinNorm)
     else
-        local rel = axisAlignRotation(source, defaultPart) or folderRelRotation(source) or CFrame.new()
+        rel = axisAlignRotation(source, defaultPart) or folderRelRotation(source) or CFrame.new()
         target = defaultPart.CFrame * rel * fine * userKnifeOffset(skinNorm)
     end
     st.rel = rel
@@ -2864,10 +2903,11 @@ local function applyKnifeSkin(tool, skinName)
             ok = weldCloneToPart(st, clone, defaultPart)
         end
     elseif clone:IsA("BasePart") then
-        clone.CFrame = target
+        placeAssemblyRigid(clone, target)
         ok = weldCloneToPart(st, clone, defaultPart)
     end
     if ok then
+        startCloneTrace(st)
         st.hidden = hideToolParts(tool, clone)
         setStatus("KNIFE: " .. skinName .. " applied")
         applyStorageExtras(st, skinName, clone)
@@ -3160,7 +3200,7 @@ local function applyGunSkin(tool, skinName)
             for _, s in ipairs(clone:GetDescendants()) do
                 if s:IsA("BaseScript") then s.Disabled = true end
             end
-            clone.CFrame = default.CFrame * (axisAlignRotation(source, default) or CFrame.new()) * offset
+            placeAssemblyRigid(clone, default.CFrame * (axisAlignRotation(source, default) or CFrame.new()) * offset)
             local weld = Instance.new("Weld")
             weld.Part0 = clone
             weld.Part1 = default
@@ -3173,6 +3213,7 @@ local function applyGunSkin(tool, skinName)
             clone.Parent = default
             table.insert(st.clones, clone)
             table.insert(st.welds, weld)
+            startCloneTrace(st)
             st.hidden = hideToolParts(tool, clone)
             applyStorageExtras(st, skinName, clone)
             runGameSkinScript(st, skinName, tool)
@@ -3778,6 +3819,11 @@ skinTab:AddButton("Copy Skin Diagnostics", function()
                     add("toolState: skinNorm=" .. tostring(st.skinNorm)
                         .. " clones=" .. #st.clones .. " welds=" .. #st.welds .. " hidden=" .. hiddenN
                         .. " rel=" .. tostring(st.rel) .. " target=" .. tostring(st.target))
+                    if type(st.trace) == "table" then
+                        for _, tline in ipairs(st.trace) do
+                            add("  cloneTrace " .. tline)
+                        end
+                    end
                     for _, cl in ipairs(st.clones) do
                         if cl and cl.Parent then
                             add("Clone: " .. cl.Name .. " class=" .. cl.ClassName
@@ -4044,7 +4090,11 @@ skinTab:AddButton("Copy FULL Diagnostics", function()
                                 end
                             end)
                             for _, cc in ipairs(srcD:GetChildren()) do
-                                add("  skinchild [" .. cc.ClassName .. "] " .. cc.Name)
+                                local ex = ""
+                                if cc:IsA("BasePart") then
+                                    ex = " size=" .. tostring(cc.Size) .. " cf=" .. tostring(cc.CFrame)
+                                end
+                                add("  skinchild [" .. cc.ClassName .. "] " .. cc.Name .. ex)
                             end
                             add("SkinAnim: " .. tostring(findSkinAnim(tsel)))
                         else
@@ -4068,6 +4118,11 @@ skinTab:AddButton("Copy FULL Diagnostics", function()
                 if st then
                     add("  toolState: skinNorm=" .. tostring(st.skinNorm) .. " clones=" .. #st.clones .. " welds=" .. #st.welds
                         .. " rel=" .. tostring(st.rel) .. " target=" .. tostring(st.target))
+                    if type(st.trace) == "table" then
+                        for _, tline in ipairs(st.trace) do
+                            add("  cloneTrace " .. tline)
+                        end
+                    end
                 end
                 add("")
             end
