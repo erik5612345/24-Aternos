@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.5.3",
+    Version = "1.5.4",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
