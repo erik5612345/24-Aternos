@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.7.3",
+    Version = "1.7.4",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2564,8 +2564,38 @@ local function applyStorageExtras(st, skinName, attachPart, toolName)
     end
 end
 
+local function playStorageSounds(st, skinNorm)
+    if not SkinState.PlayAnims then return end
+    if not skinAssets or not st then return end
+    local storage = skinAssets:FindFirstChild("SkinScriptsStorage")
+    if not storage then return end
+    local folder = nil
+    for _, c in ipairs(storage:GetChildren()) do
+        if c:IsA("Folder") and norm(c.Name) == skinNorm then
+            folder = c
+            break
+        end
+    end
+    if not folder then return end
+    pcall(function()
+        for _, s in ipairs(folder:GetDescendants()) do
+            if s:IsA("Sound") and s.SoundId ~= "" then
+                local copy = Instance.new("Sound")
+                copy.SoundId = s.SoundId
+                copy.Volume = s.Volume
+                copy.PlaybackSpeed = s.PlaybackSpeed
+                copy.Parent = workspace
+                copy:Play()
+                table.insert(st.sounds, copy)
+                copy.Ended:Connect(function() copy:Destroy() end)
+            end
+        end
+    end)
+end
+
 local function playSkinAnimAndSound(st, skinNorm, humanoid)
     if not SkinState.PlayAnims then return end
+    playStorageSounds(st, skinNorm)
     local data = KNIFE_ANIMS[skinNorm]
     if not data then
         local animId = findSkinAnim(skinNorm)
@@ -4436,7 +4466,10 @@ skinTab:AddButton("Copy ALL Knife Assets (one-time)", function()
                 end
             end
             local n = norm(src.Name)
-            local stModels, stAnims = {}, {}
+            local stModels, stAnims, stSounds, srcSounds = {}, {}, {}, {}
+            for _, d in ipairs(src:GetDescendants()) do
+                if d:IsA("Sound") then srcSounds[#srcSounds + 1] = d.Name .. ":" .. d.SoundId end
+            end
             if storage then
                 for _, f in ipairs(storage:GetChildren()) do
                     if f:IsA("Folder") and norm(f.Name) == n then
@@ -4445,6 +4478,7 @@ skinTab:AddButton("Copy ALL Knife Assets (one-time)", function()
                         end
                         for _, a in ipairs(f:GetDescendants()) do
                             if a:IsA("Animation") then stAnims[#stAnims + 1] = a.Name .. ":" .. a.AnimationId end
+                            if a:IsA("Sound") then stSounds[#stSounds + 1] = a.Name .. ":" .. a.SoundId end
                         end
                     end
                 end
@@ -4470,7 +4504,7 @@ skinTab:AddButton("Copy ALL Knife Assets (one-time)", function()
                     end
                 end
             end
-            add("  storage=models[" .. table.concat(stModels, ",") .. "] anims[" .. table.concat(stAnims, ",") .. "] ksa=" .. ksaId)
+            add("  storage=models[" .. table.concat(stModels, ",") .. "] anims[" .. table.concat(stAnims, ",") .. "] sounds[" .. table.concat(stSounds, ",") .. "] srcsounds[" .. table.concat(srcSounds, ",") .. "] ksa=" .. ksaId)
         end
     end
     local text = table.concat(lines, "\n")
@@ -4502,14 +4536,15 @@ skinTab:AddButton("Copy ALL Gun Assets (one-time)", function()
         add("--- STORAGE FOLDERS (" .. #kids .. ") ---")
         for _, f in ipairs(kids) do
             if f:IsA("Folder") then
-                local models, anims = {}, {}
+                local models, anims, sounds = {}, {}, {}
                 for _, m in ipairs(f:GetChildren()) do
                     if m:IsA("Model") then models[#models + 1] = m.Name end
                 end
                 for _, a in ipairs(f:GetDescendants()) do
                     if a:IsA("Animation") then anims[#anims + 1] = a.Name .. ":" .. a.AnimationId end
+                    if a:IsA("Sound") then sounds[#sounds + 1] = a.Name .. ":" .. a.SoundId end
                 end
-                add("GSTORE " .. f.Name .. ": models[" .. table.concat(models, ",") .. "] anims[" .. table.concat(anims, ",") .. "]")
+                add("GSTORE " .. f.Name .. ": models[" .. table.concat(models, ",") .. "] anims[" .. table.concat(anims, ",") .. "] sounds[" .. table.concat(sounds, ",") .. "]")
             end
         end
     end
@@ -4530,6 +4565,267 @@ skinTab:AddButton("Copy Captured Skin References", function()
     if setclipboard then setclipboard(text) end
     print(text)
     setStatus("Captured " .. n .. " skin references copied")
+end)
+
+skinTab:AddButton("Copy DEEP Dump (current skin)", function()
+    local character = LocalPlayer.Character
+    local function r3(n) return math.floor(n * 1000 + 0.5) / 1000 end
+    local function v3s(v) return r3(v.X) .. "," .. r3(v.Y) .. "," .. r3(v.Z) end
+    local lines = {}
+    local function add(s) lines[#lines + 1] = tostring(s) end
+    add("===== VAVILON DEEP DUMP " .. tostring(VavilonUI.Version) .. " =====")
+    add("PlacementMode=" .. tostring(SkinState.KnifePlacement) .. " StorageExtras=" .. tostring(SkinState.StorageExtras) .. " SkinsEnabled=" .. tostring(SkinState.SkinsEnabled) .. " PlayAnims=" .. tostring(SkinState.PlayAnims))
+    local selParts = {}
+    for k, v in pairs(SkinState.Selection) do selParts[#selParts + 1] = k .. " = " .. tostring(v) end
+    table.sort(selParts)
+    add("Selection: " .. table.concat(selParts, " | "))
+    local gripParts = {}
+    for k, v in pairs(USER_KNIFE_OFFSETS) do gripParts[#gripParts + 1] = k .. ": " .. table.concat(v, ", ") end
+    table.sort(gripParts)
+    add("UserGrips(" .. #gripParts .. "): " .. table.concat(gripParts, " | "))
+    local skinName = SkinState.Selection["[Knife]"] or "Default"
+    local skinNorm = norm(skinName)
+    add("Skin: " .. skinName .. " (norm=" .. skinNorm .. ")")
+    add("KNIFE_ANIMS entry: " .. (KNIFE_ANIMS[skinNorm] and ("anim=" .. tostring(KNIFE_ANIMS[skinNorm].Anim) .. " sound=" .. tostring(KNIFE_ANIMS[skinNorm].Sound)) or "-"))
+    pcall(function() add("findSkinAnim: " .. tostring(findSkinAnim(skinNorm))) end)
+
+    local tool = character and character:FindFirstChild("[Knife]")
+    if not tool then
+        for _, t in ipairs(LocalPlayer.Backpack:GetChildren()) do
+            if t:IsA("Tool") and t.Name == "[Knife]" then
+                tool = t
+                break
+            end
+        end
+    end
+    local defaultPart = tool and findDefaultPart(tool)
+    if tool then
+        add("--- TOOL [" .. tool.Name .. "] every instance (" .. #tool:GetDescendants() + 1 .. ") ---")
+        pcall(function() add("  Grip=" .. tostring(tool.Grip) .. " RequiresHandle=" .. tostring(tool.RequiresHandle)) end)
+        local function dumpInst(d, depth)
+            local pad = string.rep("  ", depth)
+            local line = pad .. d.Name .. " [" .. d.ClassName .. "]"
+            if d:IsA("BasePart") then
+                line = line .. " size=" .. v3s(d.Size) .. " transp=" .. tostring(d.Transparency) .. " color=" .. tostring(d.Color)
+                if defaultPart then
+                    pcall(function() line = line .. " relDefault=" .. tostring(defaultPart.CFrame:ToObjectSpace(d.CFrame)) end)
+                end
+            end
+            if d:IsA("Sound") then line = line .. " id=" .. tostring(d.SoundId) .. " vol=" .. tostring(d.Volume) .. " pitch=" .. tostring(d.PlaybackSpeed) .. " looped=" .. tostring(d.Looped) .. " playing=" .. tostring(d.IsPlaying) end
+            if d:IsA("Animation") then line = line .. " id=" .. tostring(d.AnimationId) end
+            if d:IsA("ParticleEmitter") then line = line .. " tex=" .. tostring(d.Texture) .. " rate=" .. tostring(d.Rate) end
+            if d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D") then
+                line = line .. " P0=" .. (d.Part0 and d.Part0.Name or "-") .. " P1=" .. (d.Part1 and d.Part1.Name or "-")
+                if d:IsA("Weld") or d:IsA("Motor6D") then line = line .. " C0=" .. tostring(d.C0) .. " C1=" .. tostring(d.C1) end
+            end
+            if d:IsA("Attachment") then line = line .. " pos=" .. v3s(d.Position) end
+            add(line)
+            pcall(function()
+                for an, av in pairs(d:GetAttributes()) do
+                    add(pad .. "  attr " .. an .. " (" .. typeof(av) .. ") = " .. tostring(av))
+                end
+            end)
+            for _, c in ipairs(d:GetChildren()) do
+                dumpInst(c, depth + 1)
+            end
+        end
+        dumpInst(tool, 1)
+        if toolState[tool] then
+            local st = toolState[tool]
+            add("--- VAVILON STATE for [Knife] ---")
+            add("  skinNorm=" .. tostring(st.skinNorm) .. " rel=" .. tostring(st.rel) .. " target=" .. tostring(st.target))
+            add("  clones=" .. #st.clones .. " welds=" .. #st.welds .. " tracks=" .. #st.tracks .. " sounds=" .. #st.sounds)
+            for _, c in ipairs(st.clones) do
+                add("  clone " .. c.Name .. " [" .. c.ClassName .. "] parent=" .. (c.Parent and c.Parent.Name or "nil"))
+            end
+            for _, w in ipairs(st.welds) do
+                add("  weld P0=" .. (w.Part0 and w.Part0.Name or "-") .. " P1=" .. (w.Part1 and w.Part1.Name or "-") .. (w:IsA("Weld") and (" C0=" .. tostring(w.C0) .. " C1=" .. tostring(w.C1)) or ""))
+            end
+            for _, t in ipairs(st.tracks) do
+                add("  track " .. t.Name .. " id=" .. (t.Animation and t.Animation.AnimationId or "-") .. " looped=" .. tostring(t.Looped))
+            end
+        end
+    else
+        add("--- TOOL: [Knife] not found (neither held nor in backpack) ---")
+    end
+
+    if character then
+        add("--- CHARACTER arm chain ---")
+        for _, nm in ipairs({ "RightHand", "Right Arm", "RightLowerArm", "RightUpperArm" }) do
+            local part = character:FindFirstChild(nm)
+            if part then
+                add("  " .. part.Name .. " [" .. part.ClassName .. "]")
+                for _, d in ipairs(part:GetDescendants()) do
+                    local line = "    + " .. d.Name .. " [" .. d.ClassName .. "]"
+                    if d:IsA("Attachment") then line = line .. " pos=" .. v3s(d.Position) end
+                    if d:IsA("Motor6D") or d:IsA("Weld") or d:IsA("WeldConstraint") then
+                        line = line .. " P0=" .. (d.Part0 and d.Part0.Name or "-") .. " P1=" .. (d.Part1 and d.Part1.Name or "-")
+                        if d:IsA("Motor6D") or d:IsA("Weld") then line = line .. " C0=" .. tostring(d.C0) .. " C1=" .. tostring(d.C1) end
+                    end
+                    if d:IsA("Sound") then line = line .. " id=" .. tostring(d.SoundId) end
+                    add(line)
+                end
+            end
+        end
+        local hum = character:FindFirstChildOfClass("Humanoid")
+        local animator = hum and hum:FindFirstChildOfClass("Animator")
+        if animator then
+            for _, t in ipairs(animator:GetPlayingAnimationTracks()) do
+                add("  playing " .. t.Name .. " id=" .. t.Animation.AnimationId .. " looped=" .. tostring(t.Looped) .. " speed=" .. r3(t.Speed))
+            end
+        end
+    end
+
+    local srcNode = nil
+    if knivesFolder then
+        srcNode = knivesFolder:FindFirstChild(skinName)
+        if not srcNode then
+            for _, c in ipairs(knivesFolder:GetChildren()) do
+                if norm(c.Name) == skinNorm then
+                    srcNode = c
+                    break
+                end
+            end
+        end
+    end
+    if srcNode then
+        add("--- SOURCE: SkinModules/Knives/" .. srcNode.Name .. " every instance (" .. #srcNode:GetDescendants() + 1 .. ") ---")
+        local srcCF = srcNode:IsA("BasePart") and srcNode.CFrame or srcNode:GetPivot()
+        local function dumpSrc(d, depth)
+            local pad = string.rep("  ", depth)
+            local line = pad .. d.Name .. " [" .. d.ClassName .. "]"
+            if d:IsA("BasePart") then
+                line = line .. " size=" .. v3s(d.Size) .. " transp=" .. tostring(d.Transparency) .. " color=" .. tostring(d.Color) .. " rel=" .. tostring(srcCF:ToObjectSpace(d.CFrame))
+            end
+            if d:IsA("Sound") then line = line .. " id=" .. tostring(d.SoundId) .. " vol=" .. tostring(d.Volume) end
+            if d:IsA("Animation") then line = line .. " id=" .. tostring(d.AnimationId) end
+            if d:IsA("ParticleEmitter") then line = line .. " tex=" .. tostring(d.Texture) end
+            if d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D") then
+                line = line .. " P0=" .. (d.Part0 and d.Part0.Name or "-") .. " P1=" .. (d.Part1 and d.Part1.Name or "-")
+                if d:IsA("Weld") or d:IsA("Motor6D") then line = line .. " C0=" .. tostring(d.C0) .. " C1=" .. tostring(d.C1) end
+            end
+            add(line)
+            for _, c in ipairs(d:GetChildren()) do
+                dumpSrc(c, depth + 1)
+            end
+        end
+        dumpSrc(srcNode, 1)
+    else
+        add("--- SOURCE: no model in SkinModules/Knives for " .. skinName)
+    end
+
+    local storage = skinAssets and skinAssets:FindFirstChild("SkinScriptsStorage")
+    local stF = nil
+    if storage then
+        for _, c in ipairs(storage:GetChildren()) do
+            if c:IsA("Folder") and norm(c.Name) == skinNorm then
+                stF = c
+                break
+            end
+        end
+    end
+    if stF then
+        add("--- STORAGE: SkinScriptsStorage/" .. stF.Name .. " every instance (" .. #stF:GetDescendants() .. ") ---")
+        local rootModel = stF:FindFirstChildWhichIsA("Model", true)
+        local rootCF = nil
+        if rootModel then rootCF = rootModel:GetPivot() end
+        local function dumpSt(d, depth)
+            local pad = string.rep("  ", depth)
+            local line = pad .. d.Name .. " [" .. d.ClassName .. "]"
+            if d:IsA("BasePart") then
+                line = line .. " size=" .. v3s(d.Size) .. " transp=" .. tostring(d.Transparency) .. " color=" .. tostring(d.Color)
+                if rootCF then
+                    pcall(function() line = line .. " rel=" .. tostring(rootCF:ToObjectSpace(d.CFrame)) end)
+                end
+            end
+            if d:IsA("Animation") then line = line .. " id=" .. tostring(d.AnimationId) end
+            if d:IsA("Sound") then line = line .. " id=" .. tostring(d.SoundId) .. " vol=" .. tostring(d.Volume) .. " looped=" .. tostring(d.Looped) end
+            if d:IsA("ParticleEmitter") then line = line .. " tex=" .. tostring(d.Texture) end
+            if d:IsA("Weld") or d:IsA("WeldConstraint") or d:IsA("Motor6D") then
+                line = line .. " P0=" .. (d.Part0 and d.Part0.Name or "-") .. " P1=" .. (d.Part1 and d.Part1.Name or "-")
+                if d:IsA("Weld") or d:IsA("Motor6D") then line = line .. " C0=" .. tostring(d.C0) .. " C1=" .. tostring(d.C1) end
+            end
+            add(line)
+            for _, c in ipairs(d:GetChildren()) do
+                dumpSt(c, depth + 1)
+            end
+        end
+        for _, c in ipairs(stF:GetChildren()) do
+            dumpSt(c, 1)
+        end
+    else
+        add("--- STORAGE: no SkinScriptsStorage folder for " .. skinNorm)
+    end
+
+    local ksa = skinAssets and skinAssets:FindFirstChild("KnifeSkinAnimation")
+    if ksa then
+        local node = ksa:FindFirstChild(skinName)
+        if not node then
+            for _, c in ipairs(ksa:GetChildren()) do
+                if norm(c.Name) == skinNorm then
+                    node = c
+                    break
+                end
+            end
+        end
+        if node then
+            local head = "  " .. node.Name .. " [" .. node.ClassName .. "]"
+            if node:IsA("Animation") then head = head .. " id=" .. node.AnimationId end
+            if node:IsA("StringValue") then head = head .. " value=" .. node.Value end
+            add("--- KSA node ---")
+            add(head)
+            for _, d in ipairs(node:GetDescendants()) do
+                if d:IsA("Animation") then add("  + " .. d.Name .. " id=" .. d.AnimationId)
+                elseif d:IsA("Sound") then add("  + " .. d.Name .. " sound=" .. d.SoundId) end
+            end
+        else
+            add("--- KSA node: none for " .. skinNorm)
+        end
+    end
+
+    local ssFolder = skinAssets and skinAssets:FindFirstChild("SkinScripts")
+    if ssFolder then
+        local sc = ssFolder:FindFirstChild(skinName)
+        if not sc then
+            for _, c in ipairs(ssFolder:GetChildren()) do
+                if norm(c.Name) == skinNorm then
+                    sc = c
+                    break
+                end
+            end
+        end
+        if sc then
+            local len = 0
+            pcall(function() len = #sc.Source end)
+            add("--- SKINSCRIPT " .. sc.Name .. " cls=" .. sc.ClassName .. " Disabled=" .. tostring(sc.Disabled) .. " RunContext=" .. tostring(sc.RunContext) .. " SourceLen=" .. len)
+        else
+            add("--- SKINSCRIPT: none for " .. skinName)
+        end
+    end
+
+    local srm = skinAssets and skinAssets:FindFirstChild("SkinReloadModule")
+    if srm then
+        add("--- SkinReloadModule (" .. #srm:GetChildren() .. " children) ---")
+        for _, c in ipairs(srm:GetChildren()) do
+            local len = 0
+            pcall(function() len = #c.Source end)
+            add("  " .. c.Name .. " [" .. c.ClassName .. "] SourceLen=" .. len)
+        end
+    end
+
+    if skinAssets then
+        add("--- SkinAssets ALL Sounds ---")
+        for _, s in ipairs(skinAssets:GetDescendants()) do
+            if s:IsA("Sound") then
+                add("  " .. s.Name .. " [parent=" .. (s.Parent and s.Parent.Name or "?") .. "] id=" .. tostring(s.SoundId) .. " vol=" .. tostring(s.Volume) .. " looped=" .. tostring(s.Looped))
+            end
+        end
+    end
+
+    local text = table.concat(lines, "\n")
+    if setclipboard then setclipboard(text) end
+    print(text)
+    setStatus("DEEP dump copied (" .. #lines .. " lines) - paste in chat")
 end)
 
 skinTab:AddButton("Preview Selected Sound", function()
