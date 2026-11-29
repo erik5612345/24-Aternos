@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.6.0",
+    Version = "1.6.1",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2104,17 +2104,7 @@ local KNIFE_ANIMS = {
     ["reddagger"] = { Anim = "rbxassetid://17825008844", Sound = "rbxassetid://17822952417" },
 }
 
-local KNIFE_OFFSETS = {
-    ["goldenagetanto"] = CFrame.new(0, -0.2, -1.2) * CFrame.Angles(math.rad(90), math.rad(263.7), math.rad(180)),
-    ["gpo-knife"] = CFrame.new(0, -0.32, -1.07) * CFrame.Angles(math.rad(90), math.rad(-97.4), math.rad(90)),
-    ["gpo-knifeprestige"] = CFrame.new(0, -0.32, -1.07) * CFrame.Angles(math.rad(90), math.rad(-97.4), math.rad(90)),
-    ["heaven"] = CFrame.new(-0.02, -0.82, 0.2) * CFrame.Angles(math.rad(64.42), math.rad(3.79), math.rad(0)),
-    ["lovekukri"] = CFrame.new(-0.14, 0.14, -1.62) * CFrame.Angles(math.rad(-90), math.rad(180), math.rad(-4.97)),
-    ["purpledagger"] = CFrame.new(-0.13, -0.24, -1.8) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
-    ["bluedagger"] = CFrame.new(-0.13, -0.24, -1.8) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
-    ["greendagger"] = CFrame.new(-0.13, -0.24, -1.07) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
-    ["reddagger"] = CFrame.new(-0.13, -0.24, -1.07) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
-}
+local KNIFE_FINE_OFFSETS = {}
 
 local ELECTRIC_OFFSET = CFrame.new(-0.00207519531, 0.0318723917, 0.0401077271, 0, 0, -1, 0, 1, 0, 1, 0, 0)
 local GUN_OFFSETS = {
@@ -2572,139 +2562,96 @@ local function applyKnifeSkin(tool, skinName)
         setStatus("KNIFE: no model \"" .. skinName .. "\" in SkinModules/Knives." .. hint)
         return
     end
-
     local skinNorm = norm(skinName)
     local skinData = knifeSkinData(skinName)
-    local baseOffset = KNIFE_OFFSETS[skinNorm]
-    local special = baseOffset ~= nil
-    if not special and skinData and typeof(skinData.CFrame) == "CFrame" then
-        baseOffset = skinData.CFrame
-    end
-    local offset = baseOffset and (baseOffset * userKnifeOffset(skinNorm)) or nil
 
     local st = { welds = {}, sounds = {}, clones = {}, hidden = {} }
     st.skinNorm = skinNorm
     toolState[tool] = st
 
-    if special then
-        local rightHand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-        if not rightHand then return end
-        local anchor = Instance.new("Part")
-        anchor.Name = "Handle.R"
-        anchor.Transparency = 1
-        anchor.CanCollide = false
-        anchor.CanQuery = false
-        anchor.CanTouch = false
-        anchor.Anchored = false
-        anchor.Massless = true
-        anchor.Size = Vector3.new(0.001, 0.001, 0.001)
-        local default = tool:FindFirstChild("Default")
-        anchor.Parent = default or tool
-
-        local motor = Instance.new("Motor6D")
-        motor.Name = "Handle.R"
-        motor.Part0 = rightHand
-        motor.Part1 = anchor
-        motor.Parent = anchor
-
-        local clone = source:Clone()
-        clone.Name = skinNorm
-        clone:SetAttribute("_skinclone", true)
-        for _, s in ipairs(clone:GetDescendants()) do
-            if s:IsA("BaseScript") then s.Disabled = true end
-        end
-        local ok = weldSkinToAnchor(st, clone, anchor, offset)
-        if ok then
-            st.hidden = hideToolParts(tool, clone)
-        else
-            anchor:Destroy()
-            warn("[Vavilon Skins] special weld failed: " .. skinNorm)
-        end
-        playSkinAnimAndSound(st, skinNorm, humanoid)
+    local defaultPart = findDefaultPart(tool)
+    if not defaultPart then
+        setStatus(tool.Name .. ": no Default part - run Debug")
+        return
+    end
+    local template = findTemplatePart(source)
+    local clone = source:Clone()
+    clone.Name = skinNorm
+    clone:SetAttribute("_skinclone", true)
+    for _, s in ipairs(clone:GetDescendants()) do
+        if s:IsA("BaseScript") then s.Disabled = true end
+    end
+    local ok = false
+    local dataCF = (skinData and typeof(skinData.CFrame) == "CFrame") and skinData.CFrame or nil
+    local mode = norm(SkinState.KnifePlacement or "Default + Folder Rotation")
+    local function isMode(name) return mode == norm(name) end
+    local fine = KNIFE_FINE_OFFSETS[skinNorm] or CFrame.new()
+    local target
+    if isMode("Game Data") then
+        target = defaultPart.CFrame * (dataCF or DEFAULT_STANDARD_KNIFE_OFFSET) * fine * userKnifeOffset(skinNorm)
+    elseif isMode("Game Data Inverse") then
+        target = defaultPart.CFrame * ((dataCF and dataCF:Inverse()) or DEFAULT_STANDARD_KNIFE_OFFSET) * fine * userKnifeOffset(skinNorm)
+    elseif isMode("Default CFrame") then
+        target = defaultPart.CFrame * fine * userKnifeOffset(skinNorm)
+    elseif isMode("Default + Grip (-90)") then
+        target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * fine * userKnifeOffset(skinNorm)
+    elseif isMode("Folder Rotation") then
+        local rel = folderRelRotation(source) or CFrame.new()
+        target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * rel * fine * userKnifeOffset(skinNorm)
     else
-        local defaultPart = findDefaultPart(tool)
-        if not defaultPart then
-            setStatus(tool.Name .. ": no Default part - run Debug")
-            return
+        local rel = folderRelRotation(source) or axisAlignRotation(source, defaultPart) or CFrame.new()
+        target = defaultPart.CFrame * rel * fine * userKnifeOffset(skinNorm)
+    end
+    local ourHandle = tool:FindFirstChild("Handle")
+    if source:IsA("Tool") and ourHandle and ourHandle:IsA("BasePart") then
+        local srcGrip = source.Grip
+        if srcGrip then
+            target = defaultPart.CFrame
+                * ourHandle.CFrame:ToObjectSpace(defaultPart.CFrame):Inverse()
+                * tool.Grip
+                * srcGrip:Inverse()
+                * fine
+                * userKnifeOffset(skinNorm)
         end
-        local template = findTemplatePart(source)
-        local clone = source:Clone()
-        clone.Name = skinNorm
-        clone:SetAttribute("_skinclone", true)
-        for _, s in ipairs(clone:GetDescendants()) do
-            if s:IsA("BaseScript") then s.Disabled = true end
-        end
-        local ok = false
-        local dataCF = (skinData and typeof(skinData.CFrame) == "CFrame") and skinData.CFrame or nil
-        local mode = norm(SkinState.KnifePlacement or "Default + Folder Rotation")
-        local function isMode(name) return mode == norm(name) end
-        local target
-        if isMode("Game Data") then
-            target = defaultPart.CFrame * (dataCF or DEFAULT_STANDARD_KNIFE_OFFSET) * userKnifeOffset(skinNorm)
-        elseif isMode("Game Data Inverse") then
-            target = defaultPart.CFrame * (dataCF and dataCF:Inverse() or DEFAULT_STANDARD_KNIFE_OFFSET) * userKnifeOffset(skinNorm)
-        elseif isMode("Default + Grip (-90)") then
-            target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * userKnifeOffset(skinNorm)
-        elseif isMode("Folder Rotation") then
-            local rel = folderRelRotation(source) or CFrame.new()
-            target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * rel * userKnifeOffset(skinNorm)
-        elseif isMode("Default CFrame") then
-            target = defaultPart.CFrame * userKnifeOffset(skinNorm)
-        else
-            local rel = folderRelRotation(source) or axisAlignRotation(source, defaultPart) or CFrame.new()
-            target = defaultPart.CFrame * rel * userKnifeOffset(skinNorm)
-        end
-        local ourHandle = tool:FindFirstChild("Handle")
-        if source:IsA("Tool") and ourHandle and ourHandle:IsA("BasePart") then
-            local srcGrip = source.Grip
-            if srcGrip then
-                target = defaultPart.CFrame
-                    * ourHandle.CFrame:ToObjectSpace(defaultPart.CFrame):Inverse()
-                    * tool.Grip
-                    * srcGrip:Inverse()
-                    * userKnifeOffset(skinNorm)
-            end
-        end
-        if clone:IsA("Model") or clone:IsA("Tool") then
-            local cloneHandle = clone:FindFirstChild("Handle")
-            if not clone.PrimaryPart then
-                if cloneHandle and cloneHandle:IsA("BasePart") then
-                    clone.PrimaryPart = cloneHandle
-                else
-                    for _, p in ipairs(clone:GetDescendants()) do
-                        if p:IsA("BasePart") then
-                            clone.PrimaryPart = p
-                            break
-                        end
+    end
+    if clone:IsA("Model") or clone:IsA("Tool") then
+        local cloneHandle = clone:FindFirstChild("Handle")
+        if not clone.PrimaryPart then
+            if cloneHandle and cloneHandle:IsA("BasePart") then
+                clone.PrimaryPart = cloneHandle
+            else
+                for _, p in ipairs(clone:GetDescendants()) do
+                    if p:IsA("BasePart") then
+                        clone.PrimaryPart = p
+                        break
                     end
                 end
             end
-            if clone.PrimaryPart then
-                local pivot = clone:GetPivot()
-                local anchorPart = (cloneHandle and cloneHandle:IsA("BasePart")) and cloneHandle or clone.PrimaryPart
-                clone:PivotTo(target * anchorPart.CFrame:Inverse() * pivot)
-                ok = weldCloneToPart(st, clone, defaultPart)
-            end
-        elseif clone:IsA("BasePart") then
-            clone.CFrame = target
+        end
+        if clone.PrimaryPart then
+            local pivot = clone:GetPivot()
+            local anchorPart = (cloneHandle and cloneHandle:IsA("BasePart")) and cloneHandle or clone.PrimaryPart
+            clone:PivotTo(target * anchorPart.CFrame:Inverse() * pivot)
             ok = weldCloneToPart(st, clone, defaultPart)
         end
-        if ok then
-            st.hidden = hideToolParts(tool, clone)
-            setStatus("KNIFE: " .. skinName .. " applied")
+    elseif clone:IsA("BasePart") then
+        clone.CFrame = target
+        ok = weldCloneToPart(st, clone, defaultPart)
+    end
+    if ok then
+        st.hidden = hideToolParts(tool, clone)
+        setStatus("KNIFE: " .. skinName .. " applied")
+        playSkinAnimAndSound(st, skinNorm, humanoid)
+    else
+        clone:Destroy()
+        if copyAppearance(template, defaultPart) then
+            setStatus("KNIFE: " .. skinName .. " applied (texture)")
         else
-            clone:Destroy()
-            if copyAppearance(template, defaultPart) then
-                setStatus("KNIFE: " .. skinName .. " applied (texture)")
-            else
-                warn("[Vavilon Skins] не удалось применить скин ножа: " .. skinName)
-                setStatus("KNIFE: failed to apply \"" .. skinName .. "\"")
-            end
+            warn("[Vavilon Skins] failed to apply knife skin: " .. skinNorm)
+            setStatus("KNIFE: failed to apply \"" .. skinName .. "\"")
         end
     end
 end
-
-
 local function getMeshName(tool, skinName)
     if not weaponSkinsModule then return nil end
     local baseName = tool.Name:gsub("%[", ""):gsub("%]", "")
@@ -3362,6 +3309,19 @@ skinTab:AddSlider("Grip Pos Z", -2, 2, 0.05, 0, function(v) setGripComponent(3, 
 skinTab:AddSlider("Grip Rot X", -180, 180, 5, 0, function(v) setGripComponent(4, v) end)
 skinTab:AddSlider("Grip Rot Y", -180, 180, 5, 0, function(v) setGripComponent(5, v) end)
 skinTab:AddSlider("Grip Rot Z", -180, 180, 5, 0, function(v) setGripComponent(6, v) end)
+
+skinTab:AddButton("Copy Grip Values (paste in chat)", function()
+    local key = currentKnifeSkinNorm()
+    local e = USER_KNIFE_OFFSETS[key]
+    if not e then
+        setStatus("No custom grip for this skin")
+        return
+    end
+    local text = key .. ": " .. table.concat(e, ", ")
+    if setclipboard then setclipboard(text) end
+    print(text)
+    setStatus("Grip values copied - paste in chat")
+end)
 
 skinTab:AddButton("Reset Grip For This Skin", function()
     USER_KNIFE_OFFSETS[currentKnifeSkinNorm()] = nil
