@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.5.5",
+    Version = "1.5.6",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -1852,6 +1852,7 @@ local UserInputService = game:GetService("UserInputService")
 -- 1) ТВОИ НАСТРОЙКИ — добавляй сюда свои переменные
 -- ------------------------------------------------------------
 local rescanSkinsRef
+local unloadRef
 
 -- ------------------------------------------------------------
 -- 2) СОЗДАНИЕ ОКНА
@@ -1881,7 +1882,11 @@ main:AddButton("Reapply Skins", function()
 end)
 
 main:AddButton("Unload Vavilon", function()
-    win:Destroy()
+    if unloadRef then
+        pcall(unloadRef)
+    else
+        win:Destroy()
+    end
 end)
 
 -- ------------------------------------------------------------
@@ -2947,6 +2952,7 @@ local function applyGunSkin(tool, skinName)
 end
 
 local function applyToolSkins(tool)
+    if win.Destroyed then return end
     if not SkinState.Enabled then return end
     if not tool:GetAttribute("_vavilonHooked") then
         tool:SetAttribute("_vavilonHooked", true)
@@ -3445,6 +3451,7 @@ end)
 task.spawn(function()
     local lastTools = ""
     while true do
+        if win.Destroyed then break end
         task.wait(2)
         local character = LocalPlayer.Character
         if character and SkinState.Enabled then
@@ -3465,6 +3472,7 @@ end)
 
 task.spawn(function()
     while true do
+        if win.Destroyed then break end
         task.wait(0.25)
         local character = LocalPlayer.Character
         if character then
@@ -3724,7 +3732,7 @@ local function updateCrosshair()
     crosshairFrame.Position = UDim2.fromOffset(mouse.X, mouse.Y + inset.Y)
 end
 
-RunService.RenderStepped:Connect(updateCrosshair)
+local crosshairRenderConn = RunService.RenderStepped:Connect(updateCrosshair)
 
 local function isCrosshairNamed(name)
     local n = norm(name)
@@ -3843,6 +3851,7 @@ end
 
 task.spawn(function()
     while true do
+        if win.Destroyed then break end
         task.wait(1)
         if CrosshairState.HideDefault then
             pcall(sweepDefaultCrosshair, true)
@@ -4014,6 +4023,75 @@ end)
 -- 7) ВКЛАДКА CONFIGS — готово: Save/Load запоминает все
 --    контролы автоматически
 -- ------------------------------------------------------------
+-- ------------------------------------------------------------
+-- 7.5) FULL UNLOAD: undo everything the script changed, then
+--      destroy the window. No leftover clones, welds, hidden
+--      parts, attributes, hooks or mouse icon.
+-- ------------------------------------------------------------
+unloadRef = function()
+    win.Destroyed = true
+
+    -- skins: restore hidden parts, destroy clones/welds/anchors
+    pcall(clearAllSkins)
+    pcall(function()
+        for tool, st in pairs(toolState) do
+            if st then pcall(restoreParts, st.hidden or {}) end
+            pcall(clearTool, tool)
+        end
+    end)
+
+    -- attributes so a fresh load starts clean
+    pcall(function()
+        local character = LocalPlayer.Character
+        if not character then return end
+        for _, tool in ipairs(character:GetChildren()) do
+            if tool:IsA("Tool") then
+                tool:SetAttribute("_vavilonSkinSig", nil)
+                tool:SetAttribute("_vavilonHooked", nil)
+                tool:SetAttribute("_vavilonSoundHooked", nil)
+            end
+        end
+    end)
+
+    -- avatar: restore saved transparencies
+    pcall(function()
+        AvatarState.Headless = false
+        AvatarState.Korblox = false
+        AvatarState.NoAccessories = false
+        applyAvatarVisuals(LocalPlayer.Character)
+        local character = LocalPlayer.Character
+        if character then character:SetAttribute("_vavilonAvatarHooked", nil) end
+    end)
+
+    -- crosshair: restore swept GUI visibility, cursor icon, kill our gui
+    pcall(sweepDefaultCrosshair, false)
+    pcall(function()
+        if crosshairRenderConn then
+            crosshairRenderConn:Disconnect()
+            crosshairRenderConn = nil
+        end
+    end)
+    pcall(function()
+        if crosshairGui then
+            crosshairGui:Destroy()
+            crosshairGui = nil
+        end
+    end)
+    pcall(function()
+        local mouse = LocalPlayer:GetMouse()
+        if savedMouseIcon ~= nil then
+            mouse.Icon = savedMouseIcon
+            savedMouseIcon = nil
+        end
+    end)
+
+    -- ui sounds
+    pcall(function() hoverSound:Destroy() end)
+    pcall(function() clickSound:Destroy() end)
+
+    win:Destroy()
+end
+
 win:EnableConfigs()
 
 -- ------------------------------------------------------------
