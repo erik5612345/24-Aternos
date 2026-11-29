@@ -3624,28 +3624,55 @@ local function setCrosshairEnabled(v)
     end
 end
 
+local dumpCrosshairCandidates
+
+local savedMouseIcon = nil
+
 local function setHideDefaultCrosshair(v)
     CrosshairState.HideDefault = v
+    local mouse = LocalPlayer:GetMouse()
     if v then
         pcall(sweepDefaultCrosshair, true)
         pcall(dumpCrosshairCandidates)
+        if savedMouseIcon == nil then savedMouseIcon = mouse.Icon end
+        mouse.Icon = ""
     else
         pcall(sweepDefaultCrosshair, false)
+        if savedMouseIcon ~= nil then
+            mouse.Icon = savedMouseIcon
+            savedMouseIcon = nil
+        end
     end
 end
 
-local function dumpCrosshairCandidates()
+dumpCrosshairCandidates = function()
     local holders = {}
     local ok, coreGui = pcall(function() return game:GetService("CoreGui") end)
     if ok and coreGui then table.insert(holders, coreGui) end
     local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
     if playerGui then table.insert(holders, playerGui) end
+    local keys = { "cross", "aim", "retic", "dot", "scope", "cursor", "hud" }
     for _, holder in ipairs(holders) do
-        local okList, children = pcall(function() return holder:GetChildren() end)
+        local okList, descendants = pcall(function() return holder:GetDescendants() end)
         if okList then
-            for _, child in ipairs(children) do
-                if child:IsA("ScreenGui") and child ~= crosshairGui and child ~= win._gui then
-                    print("[Vavilon Crosshair] экран: " .. child.Name)
+            local count = 0
+            for _, d in ipairs(descendants) do
+                if count >= 40 then break end
+                if d:IsA("GuiObject") and not isOurGuiInstance(d) then
+                    local n = norm(d.Name)
+                    for _, key in ipairs(keys) do
+                        if n:find(key, 1, true) then
+                            local path = d.Name
+                            local parent = d.Parent
+                            while parent and parent ~= holder do
+                                path = parent.Name .. " > " .. path
+                                parent = parent.Parent
+                            end
+                            print("[Vavilon Crosshair] кандидат: " .. path .. " [" .. d.ClassName .. "]")
+                            count = count + 1
+                            break
+                        end
+                    end
                 end
             end
         end
@@ -3658,6 +3685,13 @@ task.spawn(function()
         task.wait(1)
         if CrosshairState.HideDefault then
             pcall(sweepDefaultCrosshair, true)
+            pcall(function()
+                local mouse = LocalPlayer:GetMouse()
+                if mouse.Icon ~= "" then
+                    savedMouseIcon = savedMouseIcon or mouse.Icon
+                    mouse.Icon = ""
+                end
+            end)
         end
     end
 end)
