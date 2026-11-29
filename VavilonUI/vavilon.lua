@@ -215,7 +215,7 @@ local function listConfigNames()
     for _, path in ipairs(paths) do
         if type(path) == "string" and path:lower():match("%.json$") then
             local fileName = path:gsub("\\", "/"):match("([^/]+)$") or path
-            table.insert(names, fileName:gsub("%.json$", ""))
+            table.insert(names, (fileName:gsub("%.json$", "")))
         end
     end
     table.sort(names, function(a, b) return a:lower() < b:lower() end)
