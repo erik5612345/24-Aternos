@@ -2486,8 +2486,9 @@ local function applyStorageExtras(st, skinName, attachPart, toolName)
     if not skinAssets or not attachPart then return end
     local storage = skinAssets:FindFirstChild("SkinScriptsStorage")
     if not storage then return end
+
     local n = norm(skinName)
-    local folder = nil
+    local folder
     for _, c in ipairs(storage:GetChildren()) do
         if c:IsA("Folder") and norm(c.Name) == n then
             folder = c
@@ -2495,11 +2496,13 @@ local function applyStorageExtras(st, skinName, attachPart, toolName)
         end
     end
     if not folder then return end
+
     local basePart = attachPart
     if basePart:IsA("Model") then
         basePart = basePart.PrimaryPart or basePart:FindFirstChildWhichIsA("BasePart", true)
     end
     if not (basePart and basePart:IsA("BasePart")) then return end
+
     local baseCF = basePart.CFrame
     local allowed = {}
     for _, model in ipairs(folder:GetChildren()) do
@@ -2507,17 +2510,17 @@ local function applyStorageExtras(st, skinName, attachPart, toolName)
             table.insert(allowed, model)
         end
     end
+
     if #allowed > 1 then
         local wantRGB = n:find("rgb", 1, true) ~= nil
         local pref = {}
         for _, model in ipairs(allowed) do
             local isRGB = norm(model.Name):find("rgb", 1, true) ~= nil
-            if isRGB == wantRGB then
-                table.insert(pref, model)
-            end
+            if isRGB == wantRGB then table.insert(pref, model) end
         end
         if #pref > 0 then allowed = pref end
     end
+
     local mainNames, mainSizes = {}, {}
     if attachPart:IsA("BasePart") then
         mainNames[norm(attachPart.Name)] = true
@@ -2531,17 +2534,68 @@ local function applyStorageExtras(st, skinName, attachPart, toolName)
             mainSizes[string.format("%.3f,%.3f,%.3f", s.X, s.Y, s.Z)] = true
         end
     end
+
     for _, model in ipairs(allowed) do
-            pcall(function()
-                local copy = model:Clone()
-                copy.Name = "_skinclone"
-                copy:SetAttribute("_skinclone", true)
-                local root = copy.PrimaryPart or copy:FindFirstChildWhichIsA("BasePart", true)
-                if not root then
-                    copy:Destroy()
-                    return
+        pcall(function()
+            local copy = model:Clone()
+            copy.Name = "_skinclone"
+            copy:SetAttribute("_skinclone", true)
+
+            local rootPart = copy:FindFirstChild("RootPart", true)
+            if not (rootPart and rootPart:IsA("BasePart")) then
+                rootPart = copy.PrimaryPart or copy:FindFirstChildWhichIsA("BasePart", true)
+            end
+            if not rootPart then
+                copy:Destroy()
+                return
+            end
+
+            local hasMotorRig = false
+            for _, d in ipairs(copy:GetDescendants()) do
+                if d:IsA("Motor6D") then
+                    hasMotorRig = true
+                    break
                 end
-                copy:PivotTo(baseCF)
+            end
+
+            copy:PivotTo(baseCF)
+            if hasMotorRig then
+                -- Rigged knife skins must keep their Motor6D joints. Welding every
+                -- animated mesh to the static skin part locks the rig and breaks its animation.
+                if attachPart:IsA("BasePart") then
+                    attachPart.Transparency = 1
+                end
+
+                if copy:IsA("Model") then
+                    pcall(function() copy.PrimaryPart = rootPart end)
+                end
+
+                for _, d in ipairs(copy:GetDescendants()) do
+                    if d:IsA("BasePart") then
+                        d.CanCollide = false
+                        d.CanQuery = false
+                        d.CanTouch = false
+                        d.Massless = true
+                        d.Anchored = false
+                    elseif d:IsA("BaseScript") then
+                        d.Disabled = true
+                    end
+                end
+
+                -- Attach only the rig root; internal Motor6D joints remain free to animate.
+                local w = Instance.new("Weld")
+                w.Name = "_skinclone_RootWeld"
+                w.Part0 = basePart
+                w.Part1 = rootPart
+                w.C0 = baseCF:ToObjectSpace(rootPart.CFrame)
+                w.C1 = CFrame.new()
+                w.Parent = rootPart
+                table.insert(st.welds, w)
+
+                copy.Parent = basePart.Parent or workspace
+                table.insert(st.clones, copy)
+            else
+                -- Non-rigged extras retain the original rigid attachment behavior.
                 for _, d in ipairs(copy:GetDescendants()) do
                     if d:IsA("BasePart") then
                         local s = d.Size
@@ -2575,28 +2629,30 @@ local function applyStorageExtras(st, skinName, attachPart, toolName)
                 end
                 copy.Parent = basePart.Parent or workspace
                 table.insert(st.clones, copy)
-                if SkinState.PlayAnims then
-                    local anims = {}
-                    for _, a in ipairs(folder:GetDescendants()) do
-                        if a:IsA("Animation") and norm(a.Name):find(norm(model.Name), 1, true) then
-                            table.insert(anims, a)
-                        end
-                    end
-                    for _, an in ipairs(copy:GetDescendants()) do
-                        if an:IsA("Animator") then
-                            for _, a in ipairs(anims) do
-                                pcall(function()
-                                    local t = an:LoadAnimation(a)
-                                    t.Looped = true
-                                    t:Play()
-                                    table.insert(st.tracks, t)
-                                end)
-                            end
-                            break
-                        end
+            end
+
+            if SkinState.PlayAnims then
+                local anims = {}
+                for _, a in ipairs(folder:GetDescendants()) do
+                    if a:IsA("Animation") and norm(a.Name):find(norm(model.Name), 1, true) then
+                        table.insert(anims, a)
                     end
                 end
-            end)
+                for _, an in ipairs(copy:GetDescendants()) do
+                    if an:IsA("Animator") then
+                        for _, a in ipairs(anims) do
+                            pcall(function()
+                                local t = an:LoadAnimation(a)
+                                t.Looped = true
+                                t:Play()
+                                table.insert(st.tracks, t)
+                            end)
+                        end
+                        break
+                    end
+                end
+            end
+        end)
     end
 end
 
