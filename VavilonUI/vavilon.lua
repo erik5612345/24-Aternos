@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.5.7",
+    Version = "1.5.8",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2125,6 +2125,7 @@ local GUN_OFFSETS = {
 local SkinState = {
     Enabled = true,
     PlayAnims = true,
+    KnifePlacement = "Default CFrame",
     Selection = {},
     CustomSoundEnabled = false,
     CustomSoundId = "",
@@ -2597,16 +2598,27 @@ local function applyKnifeSkin(tool, skinName)
             if s:IsA("BaseScript") then s.Disabled = true end
         end
         local ok = false
-        local target = defaultPart.CFrame * (offset or DEFAULT_STANDARD_KNIFE_OFFSET) * userKnifeOffset(skinNorm)
-        if not offset then
+        local dataCF = (skinData and typeof(skinData.CFrame) == "CFrame") and skinData.CFrame or nil
+        local mode = norm(SkinState.KnifePlacement or "Default CFrame")
+        local target
+        if mode == "gamedata" then
+            target = defaultPart.CFrame * (dataCF or DEFAULT_STANDARD_KNIFE_OFFSET) * userKnifeOffset(skinNorm)
+        elseif mode == "gamedatainverse" then
+            target = defaultPart.CFrame * (dataCF and dataCF:Inverse() or DEFAULT_STANDARD_KNIFE_OFFSET) * userKnifeOffset(skinNorm)
+        elseif mode == "defaultgrip" then
+            target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * userKnifeOffset(skinNorm)
+        elseif mode == "folderrotation" then
+            local rel = CFrame.new()
             pcall(function()
                 if not knivesFolder then return end
                 local defMesh = knivesFolder:FindFirstChild("Default")
                 if not (defMesh and defMesh:IsA("BasePart")) then return end
                 local srcCF = source:IsA("BasePart") and source.CFrame or source:GetPivot()
-                local rel = defMesh.CFrame.Rotation:Inverse() * srcCF.Rotation
-                target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * rel * userKnifeOffset(skinNorm)
+                rel = defMesh.CFrame.Rotation:Inverse() * srcCF.Rotation
             end)
+            target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * rel * userKnifeOffset(skinNorm)
+        else
+            target = defaultPart.CFrame * userKnifeOffset(skinNorm)
         end
         local ourHandle = tool:FindFirstChild("Handle")
         if source:IsA("Tool") and ourHandle and ourHandle:IsA("BasePart") then
@@ -3202,6 +3214,29 @@ local knifeDropdown = skinTab:AddDropdown("Knife", KNIFE_SKINS, "Default", funct
 end, "skin:[Knife]")
 knifeDropdown.OnSet = function(v)
     setSkinFor("[Knife]", v)
+end
+
+local PLACEMENT_MODES = { "Default CFrame", "Default + Grip", "Game Data", "Game Data Inverse", "Folder Rotation" }
+
+local function setPlacementMode(v)
+    SkinState.KnifePlacement = v
+    local character = LocalPlayer.Character
+    if character then
+        for _, tool in ipairs(character:GetChildren()) do
+            if tool:IsA("Tool") then
+                tool:SetAttribute("_vavilonSkinSig", nil)
+            end
+        end
+    end
+    if SkinState.Enabled then
+        rescanSkins()
+    end
+end
+
+skinTab:AddDropdown("Knife Placement", PLACEMENT_MODES, SkinState.KnifePlacement, function(v)
+    setPlacementMode(v)
+end, "skins:knife_placement").OnSet = function(v)
+    setPlacementMode(v)
 end
 
 -- if SkinModules appeared later than the script, pick it up and refresh the list
