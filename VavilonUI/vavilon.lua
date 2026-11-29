@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.5.1",
+    Version = "1.5.2",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2624,8 +2624,11 @@ local function getMeshName(tool, skinName)
         or weaponSkinsModule[baseName]
         or weaponSkinsModule["[" .. baseName .. "]"]
     if type(entry) ~= "table" then return nil end
-    local meshName = entry[skinName] or entry[skinName:gsub("-", " ")] or entry[skinName:gsub("-", "")]
-    if type(meshName) == "string" then return meshName end
+    local meshValue = entry[skinName] or entry[skinName:gsub("-", " ")] or entry[skinName:gsub("-", "")]
+    if type(meshValue) == "table" then
+        meshValue = meshValue.Mesh or meshValue.MeshName or meshValue.Name
+    end
+    if type(meshValue) == "string" then return meshValue end
     return nil
 end
 
@@ -2637,40 +2640,78 @@ local function meshMatches(meshName, toolName)
     return m:find(t, 1, true) ~= nil
 end
 
+local function gunSkinData(tool, skinName)
+    if not weaponSkinsModule then return nil end
+    local baseName = tool.Name:gsub("%[", ""):gsub("%]", "")
+    local entry = weaponSkinsModule[tool.Name]
+        or weaponSkinsModule[baseName]
+        or weaponSkinsModule["[" .. baseName .. "]"]
+    if type(entry) ~= "table" then return nil end
+    local data = entry[skinName]
+        or entry[skinName:gsub("-", " ")]
+        or entry[skinName:gsub("-", "")]
+    if type(data) ~= "table" then return nil end
+    return data
+end
+
 local function getGunMesh(tool, skinName)
-    if not meshesFolder then return nil end
+    local folders = {}
+    if skinModules then
+        for _, name in ipairs({ "Meshes", "GunModels" }) do
+            local f = skinModules:FindFirstChild(name)
+            if f then table.insert(folders, f) end
+        end
+    end
+    if #folders == 0 then return nil end
     local meshName = getMeshName(tool, skinName)
     if meshName then
-        for _, variant in ipairs({ meshName, meshName:gsub(" ", ""), meshName:gsub(" ", "_") }) do
-            local folder = meshesFolder:FindFirstChild(variant)
-            if folder then
-                for _, child in ipairs(folder:GetChildren()) do
-                    if child:IsA("MeshPart") then return child end
+        for _, folder in ipairs(folders) do
+            for _, variant in ipairs({ meshName, meshName:gsub(" ", ""), meshName:gsub(" ", "_") }) do
+                local node = folder:FindFirstChild(variant)
+                if not node then
+                    local v = norm(variant)
+                    for _, child in ipairs(folder:GetChildren()) do
+                        if norm(child.Name) == v then node = child break end
+                    end
+                end
+                if node then
+                    if node:IsA("MeshPart") then return node end
+                    for _, grand in ipairs(node:GetDescendants()) do
+                        if grand:IsA("MeshPart") then return grand end
+                    end
                 end
             end
         end
     end
     local s = norm(skinName)
-    for _, child in ipairs(meshesFolder:GetChildren()) do
-        if norm(child.Name) == s then
-            if child:IsA("MeshPart") then return child end
-            for _, grand in ipairs(child:GetChildren()) do
-                if grand:IsA("MeshPart") then return grand end
+    for _, folder in ipairs(folders) do
+        for _, child in ipairs(folder:GetChildren()) do
+            if norm(child.Name) == s then
+                if child:IsA("MeshPart") then return child end
+                for _, grand in ipairs(child:GetDescendants()) do
+                    if grand:IsA("MeshPart") then return grand end
+                end
             end
         end
     end
-    for _, child in ipairs(meshesFolder:GetChildren()) do
-        local n = norm(child.Name)
-        if n:find(s, 1, true) then
-            if child:IsA("MeshPart") then return child end
-            local best
-            for _, grand in ipairs(child:GetChildren()) do
-                if grand:IsA("MeshPart") then
-                    if meshMatches(grand.Name, tool.Name) then return grand end
-                    best = best or grand
+    for _, folder in ipairs(folders) do
+        for _, child in ipairs(folder:GetChildren()) do
+            local n = norm(child.Name)
+            if n:find(s, 1, true) then
+                local best
+                if child:IsA("MeshPart") then
+                    if meshMatches(child.Name, tool.Name) then return child end
+                    best = child
+                else
+                    for _, grand in ipairs(child:GetDescendants()) do
+                        if grand:IsA("MeshPart") then
+                            if meshMatches(grand.Name, tool.Name) then return grand end
+                            best = best or grand
+                        end
+                    end
                 end
+                if best then return best end
             end
-            if best then return best end
         end
     end
     return nil
@@ -2821,7 +2862,12 @@ local function applyGunSkin(tool, skinName)
         local source = getGunMesh(tool, skinName)
         local default = findDefaultPart(tool)
         if source and default then
-            local offset = GUN_OFFSETS[norm(tool.Name) .. ":" .. norm(skinName)] or CFrame.new()
+            local offset = GUN_OFFSETS[norm(tool.Name) .. ":" .. norm(skinName)]
+            if not offset then
+                local data = gunSkinData(tool, skinName)
+                if data and typeof(data.CFrame) == "CFrame" then offset = data.CFrame end
+            end
+            offset = offset or CFrame.new()
             local clone = source:Clone()
             clone.Anchored = false
             clone.CanCollide = false
@@ -3063,6 +3109,12 @@ local function dumpDebug()
             else
                 print("  Knife skin data sample:", typeof(sample), tostring(sample))
             end
+        end
+        local gunEntry = weaponSkinsModule["[Revolver]"] or weaponSkinsModule["Revolver"]
+        print("  Revolver entry type:", type(gunEntry))
+        if type(gunEntry) == "table" then
+            local sample = gunEntry["Valentine"]
+            print("  Revolver Valentine:", typeof(sample), type(sample) == "table" and tostring(sample.Mesh) or tostring(sample))
         end
     end
     local character = LocalPlayer.Character
