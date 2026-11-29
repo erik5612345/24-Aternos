@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.5.0",
+    Version = "1.5.1",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2022,6 +2022,15 @@ local skinAssets = ReplicatedStorage:FindFirstChild("SkinAssets")
 local knivesFolder = skinModules and skinModules:FindFirstChild("Knives")
 local meshesFolder = skinModules and skinModules:FindFirstChild("Meshes")
 
+local weaponSkinsModule
+if skinModules then
+    local moduleScript = skinModules:FindFirstChildOfClass("ModuleScript")
+    if moduleScript then
+        local ok, result = pcall(require, moduleScript:Clone())
+        if ok then weaponSkinsModule = result end
+    end
+end
+
 local KNIFE_SKINS = {
     "Default", "Golden", "Golden Age Tanto", "GPO-Knife", "GPO-Knife Prestige",
     "Heaven", "Love Kukri", "Purple Dagger", "Blue Dagger", "Green Dagger",
@@ -2454,6 +2463,17 @@ local function weldCloneToPart(st, clone, basePart)
     return false
 end
 
+local function knifeSkinData(skinName)
+    if not weaponSkinsModule then return nil end
+    local entry = weaponSkinsModule["[Knife]"] or weaponSkinsModule["Knife"]
+    if type(entry) ~= "table" then return nil end
+    local data = entry[skinName]
+        or entry[skinName:gsub("-", " ")]
+        or entry[skinName:gsub("-", "")]
+    if type(data) ~= "table" then return nil end
+    return data
+end
+
 local function applyKnifeSkin(tool, skinName)
     local character = tool.Parent
     if not character then return end
@@ -2484,9 +2504,13 @@ local function applyKnifeSkin(tool, skinName)
     end
 
     local skinNorm = norm(skinName)
+    local skinData = knifeSkinData(skinName)
     local baseOffset = KNIFE_OFFSETS[skinNorm]
-    local offset = baseOffset and (baseOffset * userKnifeOffset(skinNorm)) or nil
     local special = baseOffset ~= nil
+    if not special and skinData and typeof(skinData.CFrame) == "CFrame" then
+        baseOffset = skinData.CFrame
+    end
+    local offset = baseOffset and (baseOffset * userKnifeOffset(skinNorm)) or nil
 
     local st = { welds = {}, sounds = {}, clones = {}, hidden = {} }
     st.skinNorm = skinNorm
@@ -2541,7 +2565,7 @@ local function applyKnifeSkin(tool, skinName)
             if s:IsA("BaseScript") then s.Disabled = true end
         end
         local ok = false
-        local target = defaultPart.CFrame * userKnifeOffset(skinNorm)
+        local target = defaultPart.CFrame * (offset or CFrame.new()) * userKnifeOffset(skinNorm)
         local ourHandle = tool:FindFirstChild("Handle")
         if source:IsA("Tool") and ourHandle and ourHandle:IsA("BasePart") then
             local srcGrip = source.Grip
@@ -2592,14 +2616,6 @@ local function applyKnifeSkin(tool, skinName)
     end
 end
 
-local weaponSkinsModule
-if skinModules then
-    local moduleScript = skinModules:FindFirstChildOfClass("ModuleScript")
-    if moduleScript then
-        local ok, result = pcall(require, moduleScript:Clone())
-        if ok then weaponSkinsModule = result end
-    end
-end
 
 local function getMeshName(tool, skinName)
     if not weaponSkinsModule then return nil end
@@ -3033,6 +3049,22 @@ local function dumpDebug()
         print("  дети SkinAssets:", table.concat(names, " | "))
     end
     print("Module(require):", weaponSkinsModule ~= nil)
+    if weaponSkinsModule then
+        local entry = weaponSkinsModule["[Knife]"] or weaponSkinsModule["Knife"]
+        print("  Knife entry type:", type(entry))
+        if type(entry) == "table" then
+            local sample = entry["Scissor"] or entry["Golden"]
+            if type(sample) == "table" then
+                local fields = {}
+                for k, v in pairs(sample) do
+                    table.insert(fields, tostring(k) .. "=" .. typeof(v))
+                end
+                print("  Knife skin data fields:", table.concat(fields, ", "))
+            else
+                print("  Knife skin data sample:", typeof(sample), tostring(sample))
+            end
+        end
+    end
     local character = LocalPlayer.Character
     if not character then
         print("Персонажа нет")
@@ -3085,6 +3117,13 @@ task.spawn(function()
                 knivesFolder = mods:FindFirstChild("Knives")
                 meshesFolder = mods:FindFirstChild("Meshes")
                 skinAssets = ReplicatedStorage:FindFirstChild("SkinAssets")
+                if not weaponSkinsModule then
+                    local moduleScript = mods:FindFirstChildOfClass("ModuleScript")
+                    if moduleScript then
+                        local ok2, result2 = pcall(require, moduleScript:Clone())
+                        if ok2 then weaponSkinsModule = result2 end
+                    end
+                end
             end
         end
         if knivesFolder and #knivesFolder:GetChildren() > 0 then
