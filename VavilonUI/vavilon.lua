@@ -43,7 +43,6 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.5.2",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -53,7 +52,7 @@ local VavilonUI = {
     StrokeOverride = nil,
 }
 
-local themeHooks = {}   -- функции перерисовки при смене темы
+local themeHooks = {}
 
 -- ------------------------------------------------------------
 -- Утилиты
@@ -266,7 +265,6 @@ function VavilonUI.CreateWindow(config)
         screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
     end
 
-    -- main
     local main = Instance.new("Frame")
     main.Name = "Main"
     main.Size = UDim2.fromOffset(window.Size.X, window.Size.Y)
@@ -292,8 +290,6 @@ function VavilonUI.CreateWindow(config)
     mainGradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(235, 235, 235))
     mainGradient.Parent = main
 
-
-    -- top bar (drag)
     local topBar = Instance.new("Frame")
     topBar.Name = "TopBar"
     topBar.Size = UDim2.new(1, 0, 0, 42)
@@ -341,7 +337,6 @@ function VavilonUI.CreateWindow(config)
         window:SetVisible(false)
     end)
 
-    -- sidebar
     local sidebar = Instance.new("Frame")
     sidebar.Size = UDim2.new(0, 185, 1, -42)
     sidebar.Position = UDim2.new(1, -185, 0, 42)
@@ -355,7 +350,6 @@ function VavilonUI.CreateWindow(config)
     sidebarGradient.Transparency = NumberSequence.new(0, 0.25)
     sidebarGradient.Parent = sidebar
 
-    -- profile card
     local profileCard = Instance.new("Frame")
     profileCard.Name = "ProfileCard"
     profileCard.Size = UDim2.new(1, -14, 0, 56)
@@ -426,7 +420,6 @@ function VavilonUI.CreateWindow(config)
     tabLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
     tabLayout.Parent = tabHolder
 
-    -- content
     local content = Instance.new("Frame")
     content.Size = UDim2.new(1, -215, 1, -58)
     content.Position = UDim2.new(0, 10, 0, 46)
@@ -446,7 +439,6 @@ function VavilonUI.CreateWindow(config)
     window._main = main
     window._pageHolder = pageHolder
 
-    -- resize grip (right-bottom corner)
     local resizeGrip = Instance.new("TextButton")
     resizeGrip.Name = "ResizeGrip"
     resizeGrip.Size = UDim2.new(0, 20, 0, 20)
@@ -486,7 +478,6 @@ function VavilonUI.CreateWindow(config)
         end
     end)
 
-    -- drag
     local dragging, dragStart, startPos, dragConn
     topBar.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -509,7 +500,6 @@ function VavilonUI.CreateWindow(config)
         end
     end)
 
-    -- toggle key
     UserInputService.InputBegan:Connect(function(input, gpe)
         if gpe then return end
         if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode.Name == window.ToggleKey then
@@ -517,7 +507,6 @@ function VavilonUI.CreateWindow(config)
         end
     end)
 
-    -- theme hook окна
     addThemeHook(function(t)
         if window.Destroyed then return end
         main.BackgroundColor3 = t.Main
@@ -587,9 +576,6 @@ function VavilonUI.CreateWindow(config)
         end
     end
 
-    -- --------------------------------------------------------
-    -- Регистрация контролов (для конфигов)
-    -- --------------------------------------------------------
     local function registerElement(element, configKey, getFn, setFn)
         element.configKey = configKey
         element.Get = getFn
@@ -602,9 +588,6 @@ function VavilonUI.CreateWindow(config)
         return element
     end
 
-    -- --------------------------------------------------------
-    -- Круглый пикер цвета (окно с кругом/квадратом выбора)
-    -- --------------------------------------------------------
     local pickerGui
     local pickerConns = {}
 
@@ -868,9 +851,6 @@ function VavilonUI.CreateWindow(config)
         end))
     end
 
-    -- --------------------------------------------------------
-    -- Контролы: фабрика, привязывается к каждой вкладке
-    -- --------------------------------------------------------
     local function attachControls(tab, panel)
 
         function tab:AddSection(text)
@@ -1545,9 +1525,6 @@ function VavilonUI.CreateWindow(config)
         end
     end
 
-    -- --------------------------------------------------------
-    -- Вкладки
-    -- --------------------------------------------------------
     function window:AddTab(name)
         if window._meta[name] then return window._meta[name].tab end
 
@@ -1663,9 +1640,6 @@ function VavilonUI.CreateWindow(config)
         return tab
     end
 
-    -- --------------------------------------------------------
-    -- Встроенная вкладка конфигов
-    -- --------------------------------------------------------
     function window:EnableConfigs()
         local cfgTab = window:AddTab("Configs")
         local cfgPanel = window._meta["Configs"].panel
@@ -1802,7 +1776,6 @@ function VavilonUI.CreateWindow(config)
         return cfgTab
     end
 
-    -- стартовое появление
     windowScale.Scale = 0.85
     main.BackgroundTransparency = 1
     tween(main, 0.25, { BackgroundTransparency = 0 })
@@ -1811,9 +1784,6 @@ function VavilonUI.CreateWindow(config)
     return window
 end
 
--- ------------------------------------------------------------
--- Глобальная смена темы
--- ------------------------------------------------------------
 function VavilonUI.SetTheme(name)
     local t = THEMES[name]
     if not t then return false end
@@ -1836,34 +1806,19 @@ function VavilonUI:GetThemeList()
     return names
 end
 
-
 -- =============================================================
 --  ЧАСТЬ 2: ТВОИ НАСТРОЙКИ И ОКНО
---
---  Места для вставки СВОИХ функций помечены строкой:
---      >>> ВСТАВЬ СЮДА <<<
---  Просто найди такие метки (Ctrl+F) и впиши свой код.
 -- =============================================================
 
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 
--- ------------------------------------------------------------
--- 1) ТВОИ НАСТРОЙКИ — добавляй сюда свои переменные
--- ------------------------------------------------------------
 local rescanSkinsRef
 
--- ------------------------------------------------------------
--- 2) СОЗДАНИЕ ОКНА
--- ------------------------------------------------------------
 local win = VavilonUI.CreateWindow({
     Title = "Vavilon",
     ToggleKey = "RightShift",
 })
 
--- ------------------------------------------------------------
--- 3) ВКЛАДКА MAIN — быстрые действия
--- ------------------------------------------------------------
 local main = win:AddTab("Main")
 
 main:AddSection("Quick Actions")
@@ -1885,7 +1840,7 @@ main:AddButton("Unload Vavilon", function()
 end)
 
 -- ------------------------------------------------------------
--- 5.5) ВКЛАДКА ATMOSPHERE — туман и время суток (клиент-сайд)
+-- 5.5) ATMOSPHERE
 -- ------------------------------------------------------------
 local Lighting = game:GetService("Lighting")
 local atmTab = win:AddTab("Atmosphere")
@@ -1968,7 +1923,7 @@ RunService.Heartbeat:Connect(function()
 end)
 
 -- ------------------------------------------------------------
--- 5.6) ВКЛАДКА FPS — счётчик и лимит кадров (клиент-сайд)
+-- 5.6) FPS
 -- ------------------------------------------------------------
 local fpsTab = win:AddTab("FPS")
 
@@ -2009,11 +1964,7 @@ RunService.RenderStepped:Connect(function(dt)
 end)
 
 -- ------------------------------------------------------------
--- 5.7) ВКЛАДКА SKINS — скинчейнджер и кастомные звуки выстрелов.
---      ЧИСТАЯ КОСМЕТИКА: меняется только визуал и звук У ТЕБЯ
---      на клиенте. Никаких ремоутов не вызывается — сервер и
---      другие игроки этого не видят. Скины подгружаются из
---      ReplicatedStorage самой игры (SkinModules / SkinAssets).
+-- 5.7) SKINS
 -- ------------------------------------------------------------
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -2022,15 +1973,6 @@ local skinAssets = ReplicatedStorage:FindFirstChild("SkinAssets")
 local knivesFolder = skinModules and skinModules:FindFirstChild("Knives")
 local meshesFolder = skinModules and skinModules:FindFirstChild("Meshes")
 
-local weaponSkinsModule
-if skinModules then
-    local moduleScript = skinModules:FindFirstChildOfClass("ModuleScript")
-    if moduleScript then
-        local ok, result = pcall(require, moduleScript:Clone())
-        if ok then weaponSkinsModule = result end
-    end
-end
-
 local KNIFE_SKINS = {
     "Default", "Golden", "Golden Age Tanto", "GPO-Knife", "GPO-Knife Prestige",
     "Heaven", "Love Kukri", "Purple Dagger", "Blue Dagger", "Green Dagger",
@@ -2038,7 +1980,6 @@ local KNIFE_SKINS = {
     "Void", "Wild West", "Iced Out", "Reptile", "Emerald", "Ribbon",
 }
 
--- the real, full list comes from SkinModules/Knives
 if knivesFolder then
     local dynamic = { "Default" }
     local seen = { ["Default"] = true }
@@ -2099,17 +2040,21 @@ local KNIFE_ANIMS = {
     ["reddagger"] = { Anim = "rbxassetid://17825008844", Sound = "rbxassetid://17822952417" },
 }
 
+-- Базовые смещения для специальных ножей относительно RightHand
 local KNIFE_OFFSETS = {
-    ["goldenagetanto"] = CFrame.new(0, -0.2, -1.2) * CFrame.Angles(math.rad(90), math.rad(263.7), math.rad(180)),
-    ["gpo-knife"] = CFrame.new(0, -0.32, -1.07) * CFrame.Angles(math.rad(90), math.rad(-97.4), math.rad(90)),
-    ["gpo-knifeprestige"] = CFrame.new(0, -0.32, -1.07) * CFrame.Angles(math.rad(90), math.rad(-97.4), math.rad(90)),
-    ["heaven"] = CFrame.new(-0.02, -0.82, 0.2) * CFrame.Angles(math.rad(64.42), math.rad(3.79), math.rad(0)),
-    ["lovekukri"] = CFrame.new(-0.14, 0.14, -1.62) * CFrame.Angles(math.rad(-90), math.rad(180), math.rad(-4.97)),
-    ["purpledagger"] = CFrame.new(-0.13, -0.24, -1.8) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
-    ["bluedagger"] = CFrame.new(-0.13, -0.24, -1.8) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
-    ["greendagger"] = CFrame.new(-0.13, -0.24, -1.07) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
-    ["reddagger"] = CFrame.new(-0.13, -0.24, -1.07) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
+    ["goldenagetanto"] = CFrame.new(0, -0.15, -1.05) * CFrame.Angles(math.rad(90), math.rad(263.7), math.rad(180)),
+    ["gpo-knife"] = CFrame.new(0, -0.25, -0.95) * CFrame.Angles(math.rad(90), math.rad(-97.4), math.rad(90)),
+    ["gpo-knifeprestige"] = CFrame.new(0, -0.25, -0.95) * CFrame.Angles(math.rad(90), math.rad(-97.4), math.rad(90)),
+    ["heaven"] = CFrame.new(-0.02, -0.65, 0.15) * CFrame.Angles(math.rad(64.42), math.rad(3.79), math.rad(0)),
+    ["lovekukri"] = CFrame.new(-0.1, 0.1, -1.35) * CFrame.Angles(math.rad(-90), math.rad(180), math.rad(-4.97)),
+    ["purpledagger"] = CFrame.new(-0.1, -0.2, -1.45) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
+    ["bluedagger"] = CFrame.new(-0.1, -0.2, -1.45) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
+    ["greendagger"] = CFrame.new(-0.1, -0.2, -0.95) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
+    ["reddagger"] = CFrame.new(-0.1, -0.2, -0.95) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
 }
+
+-- Естественный хват для стандартных ножей, если модель не имеет Handle
+local DEFAULT_STANDARD_KNIFE_OFFSET = CFrame.new(0, -0.1, -0.85) * CFrame.Angles(math.rad(-90), 0, 0)
 
 local ELECTRIC_OFFSET = CFrame.new(-0.00207519531, 0.0318723917, 0.0401077271, 0, 0, -1, 0, 1, 0, 1, 0, 0)
 local GUN_OFFSETS = {
@@ -2140,7 +2085,6 @@ local function norm(s)
     return (tostring(s):lower():gsub(" ", ""))
 end
 
--- per-skin grip corrections tuned by the user in the Skins tab
 local USER_KNIFE_OFFSETS = {}
 
 local function userKnifeOffset(skinNorm)
@@ -2210,6 +2154,8 @@ local function findShootSound(tool)
 end
 
 local function findDefaultPart(tool)
+    local handle = tool:FindFirstChild("Handle")
+    if handle and handle:IsA("BasePart") then return handle end
     local d = tool:FindFirstChild("Default")
     if d and d:IsA("BasePart") then return d end
     if d then
@@ -2372,37 +2318,49 @@ local function playSkinAnimAndSound(st, skinNorm, humanoid)
     end
 end
 
+local function ensurePrimaryPart(model)
+    if not model:IsA("Model") then return nil end
+    if model.PrimaryPart and model.PrimaryPart:IsA("BasePart") then
+        return model.PrimaryPart
+    end
+    local handle = model:FindFirstChild("Handle", true)
+    if handle and handle:IsA("BasePart") then
+        model.PrimaryPart = handle
+        return handle
+    end
+    local bladeOrPart = model:FindFirstChildWhichIsA("BasePart", true)
+    if bladeOrPart then
+        model.PrimaryPart = bladeOrPart
+        return bladeOrPart
+    end
+    return nil
+end
+
 local function weldSkinToAnchor(st, clone, anchor, offset)
-    if clone:IsA("Model") or clone:IsA("Tool") then
-        if not clone.PrimaryPart then
-            for _, child in ipairs(clone:GetChildren()) do
-                if child:IsA("BasePart") then
-                    clone.PrimaryPart = child
-                    break
-                end
+    local safeOffset = typeof(offset) == "CFrame" and offset or CFrame.new()
+    if clone:IsA("Model") then
+        local rootPart = ensurePrimaryPart(clone)
+        if not rootPart then return false end
+        local rootCf = rootPart.CFrame
+        for _, p in ipairs(clone:GetDescendants()) do
+            if p:IsA("BasePart") then
+                p.CanCollide = false
+                p.CanQuery = false
+                p.CanTouch = false
+                p.Massless = true
+                p.Anchored = false
+                local weld = Instance.new("Weld")
+                weld.Part0 = anchor
+                weld.Part1 = p
+                weld.C0 = safeOffset
+                weld.C1 = p.CFrame:ToObjectSpace(rootCf)
+                weld.Parent = p
+                table.insert(st.welds, weld)
             end
         end
-        if clone.PrimaryPart then
-            for _, p in ipairs(clone:GetDescendants()) do
-                if p:IsA("BasePart") then
-                    p.CanCollide = false
-                    p.CanQuery = false
-                    p.CanTouch = false
-                    p.Massless = true
-                    p.Anchored = false
-                    local weld = Instance.new("Weld")
-                    weld.Part0 = anchor
-                    weld.Part1 = p
-                    weld.C0 = offset
-                    weld.C1 = p.CFrame:ToObjectSpace(clone.PrimaryPart.CFrame)
-                    weld.Parent = p
-                    table.insert(st.welds, weld)
-                end
-            end
-            clone.Parent = anchor
-            table.insert(st.clones, clone)
-            return true
-        end
+        clone.Parent = anchor
+        table.insert(st.clones, clone)
+        return true
     elseif clone:IsA("BasePart") then
         clone.CanCollide = false
         clone.CanQuery = false
@@ -2413,16 +2371,16 @@ local function weldSkinToAnchor(st, clone, anchor, offset)
         local weld = Instance.new("Weld")
         weld.Part0 = anchor
         weld.Part1 = clone
-        weld.C0 = offset
+        weld.C0 = safeOffset
         weld.Parent = clone
-        table.insert(st.welds, weld)
         table.insert(st.clones, clone)
         return true
     end
     return false
 end
 
-local function weldCloneToPart(st, clone, basePart)
+local function weldCloneToPart(st, clone, basePart, gripOffset)
+    local relGrip = typeof(gripOffset) == "CFrame" and gripOffset or CFrame.new()
     local function harden(p)
         p.CanCollide = false
         p.CanQuery = false
@@ -2430,16 +2388,18 @@ local function weldCloneToPart(st, clone, basePart)
         p.Massless = true
         p.Anchored = false
     end
-    if clone:IsA("Model") or clone:IsA("Tool") then
-        if not clone.PrimaryPart then return false end
+    if clone:IsA("Model") then
+        local rootPart = ensurePrimaryPart(clone)
+        if not rootPart then return false end
+        local rootCf = rootPart.CFrame
         for _, p in ipairs(clone:GetDescendants()) do
             if p:IsA("BasePart") then
                 harden(p)
                 local weld = Instance.new("Weld")
                 weld.Part0 = basePart
                 weld.Part1 = p
-                weld.C0 = CFrame.new()
-                weld.C1 = p.CFrame:ToObjectSpace(basePart.CFrame)
+                weld.C0 = relGrip
+                weld.C1 = p.CFrame:ToObjectSpace(rootCf)
                 weld.Parent = p
                 table.insert(st.welds, weld)
             end
@@ -2453,25 +2413,12 @@ local function weldCloneToPart(st, clone, basePart)
         local weld = Instance.new("Weld")
         weld.Part0 = basePart
         weld.Part1 = clone
-        weld.C0 = CFrame.new()
-        weld.C1 = clone.CFrame:ToObjectSpace(basePart.CFrame)
+        weld.C0 = relGrip
         weld.Parent = clone
-        table.insert(st.welds, weld)
         table.insert(st.clones, clone)
         return true
     end
     return false
-end
-
-local function knifeSkinData(skinName)
-    if not weaponSkinsModule then return nil end
-    local entry = weaponSkinsModule["[Knife]"] or weaponSkinsModule["Knife"]
-    if type(entry) ~= "table" then return nil end
-    local data = entry[skinName]
-        or entry[skinName:gsub("-", " ")]
-        or entry[skinName:gsub("-", "")]
-    if type(data) ~= "table" then return nil end
-    return data
 end
 
 local function applyKnifeSkin(tool, skinName)
@@ -2485,40 +2432,24 @@ local function applyKnifeSkin(tool, skinName)
 
     local source = getKnifeModel(skinName)
     if not source then
-        local hint = ""
-        if knivesFolder then
-            local s = norm(skinName)
-            local candidates = {}
-            for _, child in ipairs(knivesFolder:GetChildren()) do
-                local cn = norm(child.Name)
-                if cn:find(s, 1, true) or s:find(cn, 1, true) then
-                    table.insert(candidates, child.Name)
-                end
-            end
-            if #candidates > 0 then
-                hint = " Similar: " .. table.concat(candidates, ", ", 1, math.min(#candidates, 5))
-            end
-        end
-        setStatus("KNIFE: no model \"" .. skinName .. "\" in SkinModules/Knives." .. hint)
+        setStatus("KNIFE: no model \"" .. skinName .. "\" in SkinModules/Knives.")
         return
     end
 
     local skinNorm = norm(skinName)
-    local skinData = knifeSkinData(skinName)
     local baseOffset = KNIFE_OFFSETS[skinNorm]
+    local userOff = userKnifeOffset(skinNorm)
     local special = baseOffset ~= nil
-    if not special and skinData and typeof(skinData.CFrame) == "CFrame" then
-        baseOffset = skinData.CFrame
-    end
-    local offset = baseOffset and (baseOffset * userKnifeOffset(skinNorm)) or nil
 
     local st = { welds = {}, sounds = {}, clones = {}, hidden = {} }
     st.skinNorm = skinNorm
     toolState[tool] = st
 
-    if special then
-        local rightHand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-        if not rightHand then return end
+    local rightHand = character:FindFirstChild("RightHand")
+    local defaultPart = findDefaultPart(tool)
+
+    if special and rightHand then
+        local offset = baseOffset * userOff
         local anchor = Instance.new("Part")
         anchor.Name = "Handle.R"
         anchor.Transparency = 1
@@ -2528,8 +2459,8 @@ local function applyKnifeSkin(tool, skinName)
         anchor.Anchored = false
         anchor.Massless = true
         anchor.Size = Vector3.new(0.001, 0.001, 0.001)
-        local default = tool:FindFirstChild("Default")
-        anchor.Parent = default or tool
+        anchor.CFrame = rightHand.CFrame
+        anchor.Parent = defaultPart or tool
 
         local motor = Instance.new("Motor6D")
         motor.Name = "Handle.R"
@@ -2540,67 +2471,35 @@ local function applyKnifeSkin(tool, skinName)
         local clone = source:Clone()
         clone.Name = skinNorm
         clone:SetAttribute("_skinclone", true)
-        for _, s in ipairs(clone:GetDescendants()) do
-            if s:IsA("BaseScript") then s.Disabled = true end
-        end
         local ok = weldSkinToAnchor(st, clone, anchor, offset)
         if ok then
             st.hidden = hideToolParts(tool, clone)
+            setStatus("KNIFE: " .. skinName .. " applied")
         else
             anchor:Destroy()
-            warn("[Vavilon Skins] special weld failed: " .. skinNorm)
         end
         playSkinAnimAndSound(st, skinNorm, humanoid)
     else
-        local defaultPart = findDefaultPart(tool)
         if not defaultPart then
-            setStatus(tool.Name .. ": no Default part - run Debug")
+            setStatus(tool.Name .. ": no Handle/Default part")
             return
         end
         local template = findTemplatePart(source)
         local clone = source:Clone()
         clone.Name = skinNorm
         clone:SetAttribute("_skinclone", true)
-        for _, s in ipairs(clone:GetDescendants()) do
-            if s:IsA("BaseScript") then s.Disabled = true end
-        end
-        local ok = false
-        local target = defaultPart.CFrame * (offset or CFrame.new()) * userKnifeOffset(skinNorm)
+
+        -- Для стандартных ножей привязываем к Handle/Default с учётом Grip инструмента и пользовательской коррекции
+        local targetGrip = DEFAULT_STANDARD_KNIFE_OFFSET * userOff
         local ourHandle = tool:FindFirstChild("Handle")
         if source:IsA("Tool") and ourHandle and ourHandle:IsA("BasePart") then
             local srcGrip = source.Grip
-            if srcGrip then
-                target = defaultPart.CFrame
-                    * ourHandle.CFrame:ToObjectSpace(defaultPart.CFrame):Inverse()
-                    * tool.Grip
-                    * srcGrip:Inverse()
-                    * userKnifeOffset(skinNorm)
+            if typeof(srcGrip) == "CFrame" and typeof(tool.Grip) == "CFrame" then
+                targetGrip = (tool.Grip * srcGrip:Inverse()) * userOff
             end
         end
-        if clone:IsA("Model") or clone:IsA("Tool") then
-            local cloneHandle = clone:FindFirstChild("Handle")
-            if not clone.PrimaryPart then
-                if cloneHandle and cloneHandle:IsA("BasePart") then
-                    clone.PrimaryPart = cloneHandle
-                else
-                    for _, p in ipairs(clone:GetDescendants()) do
-                        if p:IsA("BasePart") then
-                            clone.PrimaryPart = p
-                            break
-                        end
-                    end
-                end
-            end
-            if clone.PrimaryPart then
-                local pivot = clone:GetPivot()
-                local anchorPart = (cloneHandle and cloneHandle:IsA("BasePart")) and cloneHandle or clone.PrimaryPart
-                clone:PivotTo(target * anchorPart.CFrame:Inverse() * pivot)
-                ok = weldCloneToPart(st, clone, defaultPart)
-            end
-        elseif clone:IsA("BasePart") then
-            clone.CFrame = target
-            ok = weldCloneToPart(st, clone, defaultPart)
-        end
+
+        local ok = weldCloneToPart(st, clone, defaultPart, targetGrip)
         if ok then
             st.hidden = hideToolParts(tool, clone)
             setStatus("KNIFE: " .. skinName .. " applied")
@@ -2609,13 +2508,20 @@ local function applyKnifeSkin(tool, skinName)
             if copyAppearance(template, defaultPart) then
                 setStatus("KNIFE: " .. skinName .. " applied (texture)")
             else
-                warn("[Vavilon Skins] не удалось применить скин ножа: " .. skinName)
                 setStatus("KNIFE: failed to apply \"" .. skinName .. "\"")
             end
         end
     end
 end
 
+local weaponSkinsModule
+if skinModules then
+    local moduleScript = skinModules:FindFirstChildOfClass("ModuleScript")
+    if moduleScript then
+        local ok, result = pcall(require, moduleScript:Clone())
+        if ok then weaponSkinsModule = result end
+    end
+end
 
 local function getMeshName(tool, skinName)
     if not weaponSkinsModule then return nil end
@@ -2624,11 +2530,8 @@ local function getMeshName(tool, skinName)
         or weaponSkinsModule[baseName]
         or weaponSkinsModule["[" .. baseName .. "]"]
     if type(entry) ~= "table" then return nil end
-    local meshValue = entry[skinName] or entry[skinName:gsub("-", " ")] or entry[skinName:gsub("-", "")]
-    if type(meshValue) == "table" then
-        meshValue = meshValue.Mesh or meshValue.MeshName or meshValue.Name
-    end
-    if type(meshValue) == "string" then return meshValue end
+    local meshName = entry[skinName] or entry[skinName:gsub("-", " ")] or entry[skinName:gsub("-", "")]
+    if type(meshName) == "string" then return meshName end
     return nil
 end
 
@@ -2640,78 +2543,40 @@ local function meshMatches(meshName, toolName)
     return m:find(t, 1, true) ~= nil
 end
 
-local function gunSkinData(tool, skinName)
-    if not weaponSkinsModule then return nil end
-    local baseName = tool.Name:gsub("%[", ""):gsub("%]", "")
-    local entry = weaponSkinsModule[tool.Name]
-        or weaponSkinsModule[baseName]
-        or weaponSkinsModule["[" .. baseName .. "]"]
-    if type(entry) ~= "table" then return nil end
-    local data = entry[skinName]
-        or entry[skinName:gsub("-", " ")]
-        or entry[skinName:gsub("-", "")]
-    if type(data) ~= "table" then return nil end
-    return data
-end
-
 local function getGunMesh(tool, skinName)
-    local folders = {}
-    if skinModules then
-        for _, name in ipairs({ "Meshes", "GunModels" }) do
-            local f = skinModules:FindFirstChild(name)
-            if f then table.insert(folders, f) end
-        end
-    end
-    if #folders == 0 then return nil end
+    if not meshesFolder then return nil end
     local meshName = getMeshName(tool, skinName)
     if meshName then
-        for _, folder in ipairs(folders) do
-            for _, variant in ipairs({ meshName, meshName:gsub(" ", ""), meshName:gsub(" ", "_") }) do
-                local node = folder:FindFirstChild(variant)
-                if not node then
-                    local v = norm(variant)
-                    for _, child in ipairs(folder:GetChildren()) do
-                        if norm(child.Name) == v then node = child break end
-                    end
-                end
-                if node then
-                    if node:IsA("MeshPart") then return node end
-                    for _, grand in ipairs(node:GetDescendants()) do
-                        if grand:IsA("MeshPart") then return grand end
-                    end
+        for _, variant in ipairs({ meshName, meshName:gsub(" ", ""), meshName:gsub(" ", "_") }) do
+            local folder = meshesFolder:FindFirstChild(variant)
+            if folder then
+                for _, child in ipairs(folder:GetChildren()) do
+                    if child:IsA("MeshPart") then return child end
                 end
             end
         end
     end
     local s = norm(skinName)
-    for _, folder in ipairs(folders) do
-        for _, child in ipairs(folder:GetChildren()) do
-            if norm(child.Name) == s then
-                if child:IsA("MeshPart") then return child end
-                for _, grand in ipairs(child:GetDescendants()) do
-                    if grand:IsA("MeshPart") then return grand end
-                end
+    for _, child in ipairs(meshesFolder:GetChildren()) do
+        if norm(child.Name) == s then
+            if child:IsA("MeshPart") then return child end
+            for _, grand in ipairs(child:GetChildren()) do
+                if grand:IsA("MeshPart") then return grand end
             end
         end
     end
-    for _, folder in ipairs(folders) do
-        for _, child in ipairs(folder:GetChildren()) do
-            local n = norm(child.Name)
-            if n:find(s, 1, true) then
-                local best
-                if child:IsA("MeshPart") then
-                    if meshMatches(child.Name, tool.Name) then return child end
-                    best = child
-                else
-                    for _, grand in ipairs(child:GetDescendants()) do
-                        if grand:IsA("MeshPart") then
-                            if meshMatches(grand.Name, tool.Name) then return grand end
-                            best = best or grand
-                        end
-                    end
+    for _, child in ipairs(meshesFolder:GetChildren()) do
+        local n = norm(child.Name)
+        if n:find(s, 1, true) then
+            if child:IsA("MeshPart") then return child end
+            local best
+            for _, grand in ipairs(child:GetChildren()) do
+                if grand:IsA("MeshPart") then
+                    if meshMatches(grand.Name, tool.Name) then return grand end
+                    best = best or grand
                 end
-                if best then return best end
             end
+            if best then return best end
         end
     end
     return nil
@@ -2862,12 +2727,7 @@ local function applyGunSkin(tool, skinName)
         local source = getGunMesh(tool, skinName)
         local default = findDefaultPart(tool)
         if source and default then
-            local offset = GUN_OFFSETS[norm(tool.Name) .. ":" .. norm(skinName)]
-            if not offset then
-                local data = gunSkinData(tool, skinName)
-                if data and typeof(data.CFrame) == "CFrame" then offset = data.CFrame end
-            end
-            offset = offset or CFrame.new()
+            local offset = GUN_OFFSETS[norm(tool.Name) .. ":" .. norm(skinName)] or CFrame.new()
             local clone = source:Clone()
             clone.Anchored = false
             clone.CanCollide = false
@@ -2876,9 +2736,6 @@ local function applyGunSkin(tool, skinName)
             clone.Massless = true
             clone.Name = "_skinclone"
             clone:SetAttribute("_skinclone", true)
-            for _, s in ipairs(clone:GetDescendants()) do
-                if s:IsA("BaseScript") then s.Disabled = true end
-            end
             clone.CFrame = default.CFrame
             local weld = Instance.new("Weld")
             weld.Part0 = clone
@@ -2891,24 +2748,10 @@ local function applyGunSkin(tool, skinName)
             table.insert(st.welds, weld)
             st.hidden = hideToolParts(tool, clone)
             setStatus(tool.Name .. ": skin " .. skinName .. " applied")
-        elseif source and copyAppearance(source, findDefaultPart(tool)) then
+        elseif source and copyAppearance(source, default) then
             setStatus(tool.Name .. ": skin " .. skinName .. " applied (texture)")
         else
-            warn("[Vavilon Skins] меш скина не найден: " .. tool.Name .. " / " .. skinName)
-            local hint = ""
-            if meshesFolder then
-                local s = norm(skinName)
-                local candidates = {}
-                for _, child in ipairs(meshesFolder:GetChildren()) do
-                    if norm(child.Name):find(s, 1, true) then
-                        table.insert(candidates, child.Name)
-                    end
-                end
-                if #candidates > 0 then
-                    hint = " Similar: " .. table.concat(candidates, ", ", 1, math.min(#candidates, 4))
-                end
-            end
-            setStatus(tool.Name .. ": no mesh \"" .. skinName .. "\"." .. hint)
+            setStatus(tool.Name .. ": no mesh \"" .. skinName .. "\"")
         end
     else
         setStatus(tool.Name .. ": Default")
@@ -2922,15 +2765,15 @@ local function applyToolSkins(tool)
         tool:SetAttribute("_vavilonHooked", true)
         tool.Equipped:Connect(function()
             task.defer(function()
+                if not tool.Parent or tool.Parent ~= LocalPlayer.Character then return end
+                applyToolSkins(tool)
                 local st = toolState[tool]
                 if st and st.skinNorm and KNIFE_ANIMS[st.skinNorm] then
-                    local character = tool.Parent
-                    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                    local humanoid = tool.Parent:FindFirstChildOfClass("Humanoid")
                     if humanoid then
                         pcall(playSkinAnimAndSound, st, st.skinNorm, humanoid)
                     end
                 end
-                applyToolSkins(tool)
             end)
         end)
     end
@@ -3016,6 +2859,7 @@ local function setSkinFor(key, value)
         local base = norm(key):gsub("%[", ""):gsub("%]", "")
         for _, tool in ipairs(character:GetChildren()) do
             if tool:IsA("Tool") and norm(tool.Name):gsub("%[", ""):gsub("%]", "") == base then
+                tool:SetAttribute("_vavilonSkinSig", nil)
                 equipped = true
                 break
             end
@@ -3063,76 +2907,15 @@ end
 local function dumpDebug()
     print("========== VAVILON SKINS DEBUG ==========")
     print("SkinModules:", skinModules ~= nil)
-    if skinModules then
-        local names = {}
-        for _, c in ipairs(skinModules:GetChildren()) do
-            table.insert(names, c.ClassName .. ":" .. c.Name)
-        end
-        print("  дети SkinModules:", table.concat(names, " | "))
-    end
     print("Knives:", knivesFolder ~= nil)
-    if knivesFolder then
-        local names = {}
-        for _, c in ipairs(knivesFolder:GetChildren()) do
-            table.insert(names, c.ClassName .. ":" .. c.Name)
-        end
-        print("  дети Knives:", table.concat(names, " | "))
-    end
     print("Meshes:", meshesFolder ~= nil)
-    if meshesFolder then
-        local names = {}
-        for _, c in ipairs(meshesFolder:GetChildren()) do
-            table.insert(names, c.Name)
-        end
-        print("  дети Meshes (первые 40):", table.concat(names, " | ", 1, math.min(#names, 40)))
-    end
     print("SkinAssets:", skinAssets ~= nil)
-    if skinAssets then
-        local names = {}
-        for _, c in ipairs(skinAssets:GetChildren()) do
-            table.insert(names, c.Name)
-        end
-        print("  дети SkinAssets:", table.concat(names, " | "))
-    end
     print("Module(require):", weaponSkinsModule ~= nil)
-    if weaponSkinsModule then
-        local entry = weaponSkinsModule["[Knife]"] or weaponSkinsModule["Knife"]
-        print("  Knife entry type:", type(entry))
-        if type(entry) == "table" then
-            local sample = entry["Scissor"] or entry["Golden"]
-            if type(sample) == "table" then
-                local fields = {}
-                for k, v in pairs(sample) do
-                    table.insert(fields, tostring(k) .. "=" .. typeof(v))
-                end
-                print("  Knife skin data fields:", table.concat(fields, ", "))
-            else
-                print("  Knife skin data sample:", typeof(sample), tostring(sample))
-            end
-        end
-        local gunEntry = weaponSkinsModule["[Revolver]"] or weaponSkinsModule["Revolver"]
-        print("  Revolver entry type:", type(gunEntry))
-        if type(gunEntry) == "table" then
-            local sample = gunEntry["Valentine"]
-            print("  Revolver Valentine:", typeof(sample), type(sample) == "table" and tostring(sample.Mesh) or tostring(sample))
-        end
-    end
     local character = LocalPlayer.Character
-    if not character then
-        print("Персонажа нет")
-    else
+    if character then
         for _, child in ipairs(character:GetChildren()) do
             print("Персонаж > [" .. child.ClassName .. "] " .. child.Name)
-            if child:IsA("Tool") then
-                for _, c2 in ipairs(child:GetChildren()) do
-                    print("    - [" .. c2.ClassName .. "] " .. c2.Name)
-                end
-            end
         end
-    end
-    print("Выбранные скины:")
-    for k, v in pairs(SkinState.Selection) do
-        print("  " .. k .. " = " .. tostring(v))
     end
     print("========== КОНЕЦ DEBUG ==========")
 end
@@ -3158,7 +2941,6 @@ knifeDropdown.OnSet = function(v)
     setSkinFor("[Knife]", v)
 end
 
--- if SkinModules appeared later than the script, pick it up and refresh the list
 task.spawn(function()
     for _ = 1, 30 do
         task.wait(2)
@@ -3169,13 +2951,6 @@ task.spawn(function()
                 knivesFolder = mods:FindFirstChild("Knives")
                 meshesFolder = mods:FindFirstChild("Meshes")
                 skinAssets = ReplicatedStorage:FindFirstChild("SkinAssets")
-                if not weaponSkinsModule then
-                    local moduleScript = mods:FindFirstChildOfClass("ModuleScript")
-                    if moduleScript then
-                        local ok2, result2 = pcall(require, moduleScript:Clone())
-                        if ok2 then weaponSkinsModule = result2 end
-                    end
-                end
             end
         end
         if knivesFolder and #knivesFolder:GetChildren() > 0 then
@@ -3275,11 +3050,9 @@ end
 table.sort(presetNames)
 
 soundTab:AddToggle("Use Custom Shoot Sound", SkinState.CustomSoundEnabled, setCustomSoundEnabled, "skins:custom_sound_enabled").OnSet = setCustomSoundEnabled
-
 soundTab:AddDropdown("Sound", presetNames, SkinState.CustomPreset, function(v)
     setCustomPreset(v)
 end, "skins:sound_preset").OnSet = setCustomPreset
-
 soundTab:AddInput("Custom Sound ID (for Custom ID)", "paste sound id", "", setCustomSoundId, "skins:custom_sound_id").OnSet = setCustomSoundId
 
 soundTab:AddSection("Hit Sound")
@@ -3301,7 +3074,6 @@ soundTab:AddDropdown("Sound", hitPresetNames, SkinState.HitPreset, function(v)
 end, "skins:hitsound_preset").OnSet = function(v)
     SkinState.HitPreset = v
 end
-
 soundTab:AddInput("Custom Hit ID (for Custom ID)", "paste sound id", "", function(v)
     SkinState.HitCustomId = tostring(v or "")
 end, "skins:hitsound_custom_id").OnSet = function(v)
@@ -3320,9 +3092,8 @@ soundTab:AddButton("Preview Hit Sound", function()
     s:Play()
     s.Ended:Connect(function() s:Destroy() end)
     task.delay(5, function() if s.Parent then s:Destroy() end end)
-    setStatus("Playing " .. id .. " - if silent, this id does not load, pick another")
+    setStatus("Playing " .. id)
 end)
-
 
 skinTab:AddSection("If a skin did not apply")
 
@@ -3359,25 +3130,30 @@ skinTab:AddButton("Preview Selected Sound", function()
     s:Play()
     s.Ended:Connect(function() s:Destroy() end)
     task.delay(5, function() if s.Parent then s:Destroy() end end)
-    setStatus("Playing " .. id .. " - if silent, this id does not load, pick another")
+    setStatus("Playing " .. id)
 end)
 
-
-if LocalPlayer.Character then
-    LocalPlayer.Character.ChildAdded:Connect(function(child)
+local function hookCharacterTools(character)
+    if not character then return end
+    character.ChildAdded:Connect(function(child)
         if child:IsA("Tool") then
-            task.defer(function() applyToolSkins(child) end)
+            task.defer(function()
+                if child.Parent == character then
+                    applyToolSkins(child)
+                end
+            end)
         end
     end)
 end
 
+hookCharacterTools(LocalPlayer.Character)
+if LocalPlayer.Character and SkinState.Enabled then
+    rescanSkins()
+end
+
 LocalPlayer.CharacterAdded:Connect(function(character)
     task.wait(0.8)
-    character.ChildAdded:Connect(function(child)
-        if child:IsA("Tool") then
-            task.defer(function() applyToolSkins(child) end)
-        end
-    end)
+    hookCharacterTools(character)
     if SkinState.Enabled then
         rescanSkins()
     end
@@ -3437,8 +3213,7 @@ task.spawn(function()
 end)
 
 -- ------------------------------------------------------------
--- 5.8) ВКЛАДКА AVATAR — headless, korblox, убрать аксессуары.
---      Чистый визуал у тебя на клиенте, ничего не нарушает.
+-- 5.8) AVATAR
 -- ------------------------------------------------------------
 local AvatarState = {
     Headless = false,
@@ -3524,7 +3299,6 @@ end, "avatar:noaccessories").OnSet = function(v)
     setAvatarOption("NoAccessories", v)
 end
 
-
 hookAvatarCharacter(LocalPlayer.Character)
 LocalPlayer.CharacterAdded:Connect(function(character)
     task.wait(0.5)
@@ -3532,7 +3306,7 @@ LocalPlayer.CharacterAdded:Connect(function(character)
 end)
 
 -- ------------------------------------------------------------
--- 5.9) КАСТОМНЫЙ ПРИЦЕЛ — только визуал у тебя на экране.
+-- 5.9) CROSSHAIR
 -- ------------------------------------------------------------
 local CrosshairState = {
     Enabled = false,
@@ -3726,8 +3500,6 @@ local function setCrosshairEnabled(v)
     end
 end
 
-local dumpCrosshairCandidates
-
 local savedMouseIcon = nil
 
 local function setHideDefaultCrosshair(v)
@@ -3735,7 +3507,6 @@ local function setHideDefaultCrosshair(v)
     local mouse = LocalPlayer:GetMouse()
     if v then
         pcall(sweepDefaultCrosshair, true)
-        pcall(dumpCrosshairCandidates)
         if savedMouseIcon == nil then savedMouseIcon = mouse.Icon end
         mouse.Icon = ""
     else
@@ -3745,41 +3516,6 @@ local function setHideDefaultCrosshair(v)
             savedMouseIcon = nil
         end
     end
-end
-
-dumpCrosshairCandidates = function()
-    local holders = {}
-    local ok, coreGui = pcall(function() return game:GetService("CoreGui") end)
-    if ok and coreGui then table.insert(holders, coreGui) end
-    local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
-    if playerGui then table.insert(holders, playerGui) end
-    local keys = { "cross", "aim", "retic", "dot", "scope", "cursor", "hud" }
-    for _, holder in ipairs(holders) do
-        local okList, descendants = pcall(function() return holder:GetDescendants() end)
-        if okList then
-            local count = 0
-            for _, d in ipairs(descendants) do
-                if count >= 40 then break end
-                if d:IsA("GuiObject") and not isOurGuiInstance(d) then
-                    local n = norm(d.Name)
-                    for _, key in ipairs(keys) do
-                        if n:find(key, 1, true) then
-                            local path = d.Name
-                            local parent = d.Parent
-                            while parent and parent ~= holder do
-                                path = parent.Name .. " > " .. path
-                                parent = parent.Parent
-                            end
-                            print("[Vavilon Crosshair] кандидат: " .. path .. " [" .. d.ClassName .. "]")
-                            count = count + 1
-                            break
-                        end
-                    end
-                end
-            end
-        end
-    end
-    print("[Vavilon Crosshair] пришли этот список, если прицел не убирается")
 end
 
 task.spawn(function()
@@ -3882,9 +3618,8 @@ end, "crosshair:extra_names").OnSet = function(v)
     setExtraCrosshairNames(v)
 end
 
-
 -- ------------------------------------------------------------
--- 6) ВКЛАДКА THEME (15 тем) — готово, менять не нужно
+-- 6) SETTINGS
 -- ------------------------------------------------------------
 local settingsTab = win:AddTab("Settings")
 
@@ -3939,9 +3674,7 @@ local function applyStrokeOverride(hex)
 end
 
 settingsTab:AddColor("Text Color", "#FFFFFF", applyTextOverride, "theme:text_color").OnSet = applyTextOverride
-
 settingsTab:AddColor("Accent Color", "#FFFFFF", applyAccentOverride, "theme:accent_color").OnSet = applyAccentOverride
-
 settingsTab:AddColor("Stroke Color", "#D4AF37", applyStrokeOverride, "theme:stroke_color").OnSet = applyStrokeOverride
 
 settingsTab:AddButton("Reset Custom Colors", function()
@@ -3951,18 +3684,4 @@ settingsTab:AddButton("Reset Custom Colors", function()
     VavilonUI.SetTheme(VavilonUI.CurrentTheme)
 end)
 
--- ------------------------------------------------------------
--- 7) ВКЛАДКА CONFIGS — готово: Save/Load запоминает все
---    контролы автоматически
--- ------------------------------------------------------------
 win:EnableConfigs()
-
--- ------------------------------------------------------------
--- 8) СПРАВКА: если переменная должна обновляться и при
---    загрузке конфига, а не только при клике, используй OnSet:
---
---    local el = main:AddToggle("X", false, nil)
---    el.OnSet = function(v) SomeState.X = v end
--- ------------------------------------------------------------
-
-print("[Vavilon] version " .. tostring(VavilonUI.Version) .. " loaded")
