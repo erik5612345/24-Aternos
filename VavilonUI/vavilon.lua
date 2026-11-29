@@ -2601,52 +2601,70 @@ local function applyStorageExtras(st, skinName, attachPart, toolName)
 end
 
 local function playSfxCopy(st, template)
-    if not template or template.SoundId == "" then return end
+    if not template or not template.SoundId or template.SoundId == "" then return end
     local copy = Instance.new("Sound")
-    copy.SoundId = template.SoundId
-    copy.Volume = template.Volume
-    copy.PlaybackSpeed = template.PlaybackSpeed
+    copy.SoundId = tostring(template.SoundId)
+    copy.Volume = tonumber(template.Volume) or 1
+    copy.PlaybackSpeed = tonumber(template.PlaybackSpeed) or 1
+    copy.TimePosition = 0
     copy.Parent = SoundService
     table.insert(st.sounds, copy)
-    copy.Ended:Connect(function() copy:Destroy() end)
-    copy:Play()
+
+    local played = false
+    local function playOnce()
+        if played or not copy.Parent then return end
+        played = true
+        copy.TimePosition = 0
+        copy:Play()
+    end
+
+    -- Load before playback; the old code started the sound, preloaded it, and
+    -- replayed it if loading had stopped it, creating an audible late/repeated cue.
     task.spawn(function()
-        pcall(function() ContentProvider:PreloadAsync({ copy }) end)
-        if copy.Parent and not copy.IsPlaying then
-            pcall(function() copy:Play() end)
+        local ok = pcall(function() ContentProvider:PreloadAsync({ copy }) end)
+        if copy.Parent then
+            playOnce()
         end
     end)
-    task.delay(10, function()
+    copy.Ended:Connect(function()
+        if copy.Parent then copy:Destroy() end
+    end)
+    task.delay(12, function()
         if copy.Parent then copy:Destroy() end
     end)
 end
 
 local function playStorageSounds(st, skinNorm)
-    if not SkinState.PlayAnims then return end
-    if not skinAssets or not st then return end
+    -- Equip only sounds explicitly named for equip/pullout. Playing every sound
+    -- in a storage folder caused attack/loop SFX to fire together on equip.
+    if not SkinState.PlayAnims or not skinAssets or not st then return end
     local storage = skinAssets:FindFirstChild("SkinScriptsStorage")
     if not storage then return end
-    local folder = nil
-    for _, c in ipairs(storage:GetChildren()) do
-        if c:IsA("Folder") and norm(c.Name) == skinNorm then
-            folder = c
+    local folder
+    for _, child in ipairs(storage:GetChildren()) do
+        if child:IsA("Folder") and norm(child.Name) == skinNorm then
+            folder = child
             break
         end
     end
     if not folder then return end
+
     st.sfxAt = st.sfxAt or {}
     local now = os.clock()
-    pcall(function()
-        for _, s in ipairs(folder:GetDescendants()) do
-            if s:IsA("Sound") and s.SoundId ~= "" then
-                local skey = "st:" .. s.SoundId
-                if not (st.sfxAt[skey] and now - st.sfxAt[skey] < 0.5) then
-                    st.sfxAt[skey] = now
-                    pcall(playSfxCopy, st, s)
+    for _, sound in ipairs(folder:GetDescendants()) do
+        if sound:IsA("Sound") and sound.SoundId ~= "" then
+            local name = norm(sound.Name)
+            local isEquip = name:find("equip", 1, true)
+                or name:find("pull", 1, true) or name == "on"
+            if isEquip then
+                local key = "st-equip:" .. sound.SoundId
+                if not (st.sfxAt[key] and now - st.sfxAt[key] < 0.5) then
+                    st.sfxAt[key] = now
+                    pcall(playSfxCopy, st, sound)
                 end
             end
         end
-    end)
+    end
 end
 
 local function playSkinScriptSfx(st, skinName, kind)
@@ -2784,7 +2802,7 @@ local function playSkinAnimAndSound(st, skinNorm, humanoid)
         animator = Instance.new("Animator")
         animator.Parent = humanoid
     end
-    if data.Anim and not (st.track and st.track.IsPlaying) then
+    if data.Anim then
         if st.track then
             pcall(function() st.track:Stop() end)
             pcall(function() st.track:Destroy() end)
@@ -2799,7 +2817,8 @@ local function playSkinAnimAndSound(st, skinNorm, humanoid)
         end)
         if ok and track then
             track.Looped = false
-            track:Play()
+            track.Priority = Enum.AnimationPriority.Action
+            track:Play(0.05, 1, 1)
             st.track = track
             track.Ended:Once(function()
                 if st.track == track then st.track = nil end
