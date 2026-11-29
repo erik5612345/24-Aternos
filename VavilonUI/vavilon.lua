@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.7.7",
+    Version = "1.7.8",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2574,6 +2574,27 @@ local function applyStorageExtras(st, skinName, attachPart, toolName)
     end
 end
 
+local function playSfxCopy(st, template)
+    if not template or template.SoundId == "" then return end
+    local copy = Instance.new("Sound")
+    copy.SoundId = template.SoundId
+    copy.Volume = template.Volume
+    copy.PlaybackSpeed = template.PlaybackSpeed
+    copy.Parent = SoundService
+    table.insert(st.sounds, copy)
+    copy.Ended:Connect(function() copy:Destroy() end)
+    copy:Play()
+    task.spawn(function()
+        pcall(function() ContentProvider:PreloadAsync({ copy }) end)
+        if copy.Parent and not copy.IsPlaying then
+            pcall(function() copy:Play() end)
+        end
+    end)
+    task.delay(10, function()
+        if copy.Parent then copy:Destroy() end
+    end)
+end
+
 local function playStorageSounds(st, skinNorm)
     if not SkinState.PlayAnims then return end
     if not skinAssets or not st then return end
@@ -2595,14 +2616,7 @@ local function playStorageSounds(st, skinNorm)
                 local skey = "st:" .. s.SoundId
                 if not (st.sfxAt[skey] and now - st.sfxAt[skey] < 0.5) then
                     st.sfxAt[skey] = now
-                    local copy = Instance.new("Sound")
-                    copy.SoundId = s.SoundId
-                    copy.Volume = s.Volume
-                    copy.PlaybackSpeed = s.PlaybackSpeed
-                    copy.Parent = st.host or workspace
-                    copy:Play()
-                    table.insert(st.sounds, copy)
-                    copy.Ended:Connect(function() copy:Destroy() end)
+                    pcall(playSfxCopy, st, s)
                 end
             end
         end
@@ -2667,16 +2681,7 @@ local function playSkinScriptSfx(st, skinName, kind)
         local skey = (wantEquip and "eq:" or "at:") .. norm(s.Name):gsub("%d+$", "")
         if not (st.sfxAt[skey] and now - st.sfxAt[skey] < 0.5) then
             st.sfxAt[skey] = now
-            pcall(function()
-                local copy = Instance.new("Sound")
-                copy.SoundId = s.SoundId
-                copy.Volume = s.Volume
-                copy.PlaybackSpeed = s.PlaybackSpeed
-                copy.Parent = st.host or workspace
-                copy:Play()
-                table.insert(st.sounds, copy)
-                copy.Ended:Connect(function() copy:Destroy() end)
-            end)
+            pcall(playSfxCopy, st, s)
         end
     end
 end
@@ -2782,12 +2787,7 @@ local function playSkinAnimAndSound(st, skinNorm, humanoid)
         local skey = "kn:" .. tostring(data.Sound)
         if not (st.sfxAt[skey] and now - st.sfxAt[skey] < 0.5) then
             st.sfxAt[skey] = now
-            local sound = Instance.new("Sound")
-            sound.SoundId = data.Sound
-            sound.Parent = st.host or workspace
-            sound:Play()
-            table.insert(st.sounds, sound)
-            sound.Ended:Connect(function() sound:Destroy() end)
+            pcall(playSfxCopy, st, { SoundId = tostring(data.Sound), Volume = 1, PlaybackSpeed = 1 })
         end
     end
 end
@@ -3143,7 +3143,6 @@ local function applyKnifeSkin(tool, skinName)
 
     local st = { welds = {}, sounds = {}, clones = {}, scripts = {}, tracks = {}, hidden = {} }
     st.skinNorm = skinNorm
-    st.host = tool:FindFirstChild("Handle")
     toolState[tool] = st
 
     if KNIFE_ANIMS[skinNorm] or autoAnchorCF then
@@ -3551,7 +3550,6 @@ local function applyGunSkin(tool, skinName)
     clearTool(tool)
     local st = { welds = {}, sounds = {}, clones = {}, scripts = {}, tracks = {}, hidden = {} }
     st.skinNorm = norm(skinName)
-    st.host = tool:FindFirstChild("Handle")
     toolState[tool] = st
     if skinName ~= "Default" then
         local source = getGunMesh(tool, skinName)
@@ -4828,6 +4826,14 @@ skinTab:AddButton("Copy DEEP Dump (current skin)", function()
             add("--- VAVILON STATE for [Knife] ---")
             add("  skinNorm=" .. tostring(st.skinNorm) .. " rel=" .. tostring(st.rel) .. " target=" .. tostring(st.target))
             add("  clones=" .. #st.clones .. " welds=" .. #st.welds .. " tracks=" .. #st.tracks .. " sounds=" .. #st.sounds)
+            for _, s in ipairs(st.sounds) do
+                pcall(function()
+                    local sp = s.Parent
+                    add("  sound id=" .. tostring(s.SoundId) .. " parent=" .. (sp and sp:GetFullName() or "nil")
+                        .. " playing=" .. tostring(s.IsPlaying) .. " loaded=" .. tostring(s.IsLoaded)
+                        .. " len=" .. string.format("%.2f", s.TimeLength))
+                end)
+            end
             for _, c in ipairs(st.clones) do
                 add("  clone " .. c.Name .. " [" .. c.ClassName .. "] parent=" .. (c.Parent and c.Parent.Name or "nil"))
             end
