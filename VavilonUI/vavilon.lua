@@ -115,6 +115,7 @@ end
 local function addTextStroke(label, thickness)
     local stroke = Instance.new("UIStroke")
     stroke.Thickness = thickness or 1
+    stroke.Transparency = 0.45
     stroke.Color = theme().TextStroke
     stroke.Parent = label
     addThemeHook(function(t)
@@ -927,7 +928,7 @@ function VavilonUI.CreateWindow(config)
             label.Size = UDim2.new(1, -60, 1, 0)
             label.BackgroundTransparency = 1
             label.Text = text
-            label.TextColor3 = theme().Muted
+            label.TextColor3 = theme().Text
             label.Font = Enum.Font.Gotham
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
@@ -968,7 +969,7 @@ function VavilonUI.CreateWindow(config)
 
             addThemeHook(function(t)
                 if window.Destroyed then return end
-                label.TextColor3 = t.Muted
+                label.TextColor3 = t.Text
                 render()
             end)
 
@@ -1028,7 +1029,7 @@ function VavilonUI.CreateWindow(config)
             label.Size = UDim2.new(1, -70, 0, 18)
             label.BackgroundTransparency = 1
             label.Text = text
-            label.TextColor3 = theme().Muted
+            label.TextColor3 = theme().Text
             label.Font = Enum.Font.Gotham
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
@@ -1073,7 +1074,7 @@ function VavilonUI.CreateWindow(config)
                 if window.Destroyed then return end
                 valBox.TextColor3 = t.Accent
                 valBox.BackgroundColor3 = inputColor()
-                label.TextColor3 = t.Muted
+                label.TextColor3 = t.Text
                 fill.BackgroundColor3 = t.Accent
             end)
 
@@ -1145,7 +1146,7 @@ function VavilonUI.CreateWindow(config)
             label.Size = UDim2.new(1, -170, 1, 0)
             label.BackgroundTransparency = 1
             label.Text = text
-            label.TextColor3 = theme().Muted
+            label.TextColor3 = theme().Text
             label.Font = Enum.Font.Gotham
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
@@ -1245,7 +1246,7 @@ function VavilonUI.CreateWindow(config)
 
             addThemeHook(function(t)
                 if window.Destroyed then return end
-                label.TextColor3 = t.Muted
+                label.TextColor3 = t.Text
                 main.TextColor3 = t.Text
                 main.BackgroundColor3 = open and t.Accent or inputColor()
                 scroll.BackgroundColor3 = t.Panel
@@ -1274,7 +1275,7 @@ function VavilonUI.CreateWindow(config)
             label.Size = UDim2.new(1, -104, 1, 0)
             label.BackgroundTransparency = 1
             label.Text = text
-            label.TextColor3 = theme().Muted
+            label.TextColor3 = theme().Text
             label.Font = Enum.Font.Gotham
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
@@ -1323,7 +1324,7 @@ function VavilonUI.CreateWindow(config)
 
             addThemeHook(function(t)
                 if window.Destroyed then return end
-                label.TextColor3 = t.Muted
+                label.TextColor3 = t.Text
                 btn.TextColor3 = t.Text
                 btn.BackgroundColor3 = binding and t.Accent or inputColor()
             end)
@@ -1402,7 +1403,7 @@ function VavilonUI.CreateWindow(config)
             label.Size = UDim2.new(0.45, 0, 1, 0)
             label.BackgroundTransparency = 1
             label.Text = text
-            label.TextColor3 = theme().Muted
+            label.TextColor3 = theme().Text
             label.Font = Enum.Font.Gotham
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
@@ -1435,7 +1436,7 @@ function VavilonUI.CreateWindow(config)
 
             addThemeHook(function(t)
                 if window.Destroyed then return end
-                label.TextColor3 = t.Muted
+                label.TextColor3 = t.Text
                 box.TextColor3 = t.Text
                 box.PlaceholderColor3 = t.Text
                 box.BackgroundColor3 = inputColor()
@@ -1459,7 +1460,7 @@ function VavilonUI.CreateWindow(config)
             label.Size = UDim2.new(0.45, 0, 1, 0)
             label.BackgroundTransparency = 1
             label.Text = text
-            label.TextColor3 = theme().Muted
+            label.TextColor3 = theme().Text
             label.Font = Enum.Font.Gotham
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
@@ -1531,7 +1532,7 @@ function VavilonUI.CreateWindow(config)
 
             addThemeHook(function(t)
                 if window.Destroyed then return end
-                label.TextColor3 = t.Muted
+                label.TextColor3 = t.Text
                 box.TextColor3 = t.Text
                 box.BackgroundColor3 = inputColor()
                 swatchStroke.Color = t.TextStroke
@@ -1849,12 +1850,7 @@ local UserInputService = game:GetService("UserInputService")
 -- ------------------------------------------------------------
 -- 1) ТВОИ НАСТРОЙКИ — добавляй сюда свои переменные
 -- ------------------------------------------------------------
-local My = {
-    FeatureEnabled = false,   -- включена ли функция (тоггл)
-    FeatureValue = 50,        -- число (слайдер)
-    FeatureKey = "G",         -- клавиша (кейбинд)
-    FeatureMode = "Mode 1",  -- вариант (дропдаун)
-}
+local rescanSkinsRef
 
 -- ------------------------------------------------------------
 -- 2) СОЗДАНИЕ ОКНА
@@ -1865,67 +1861,26 @@ local win = VavilonUI.CreateWindow({
 })
 
 -- ------------------------------------------------------------
--- 3) ВКЛАДКА MAIN — твои переключатели
---    Чтобы добавить ещё контрол, скопируй любой блок ниже
---    и поменяй текст/названия.
+-- 3) ВКЛАДКА MAIN — быстрые действия
 -- ------------------------------------------------------------
 local main = win:AddTab("Main")
 
-main:AddSection("My Settings")
+main:AddSection("Quick Actions")
 
--- ТОГГЛ (вкл/выкл) --------------------------------------------
-main:AddToggle("Sample: enable", My.FeatureEnabled, function(v)
-    My.FeatureEnabled = v
-    if v then
-        -- >>> ВСТАВЬ СЮДА: код ВКЛЮЧЕНИЯ функции <<<
-    else
-        -- >>> ВСТАВЬ СЮДА: код ВЫКЛЮЧЕНИЯ функции <<<
+main:AddButton("Reapply Skins", function()
+    local character = LocalPlayer.Character
+    if character then
+        for _, tool in ipairs(character:GetChildren()) do
+            if tool:IsA("Tool") then
+                tool:SetAttribute("_vavilonSkinSig", nil)
+            end
+        end
+        if rescanSkinsRef then pcall(rescanSkinsRef) end
     end
 end)
 
--- СЛАЙДЕР (число) ----------------------------------------------
-main:AddSlider("Sample: value", 16, 100, 1, My.FeatureValue, function(v)
-    My.FeatureValue = v
-    -- >>> ВСТАВЬ СЮДА: реакция на изменение значения <<<
-end)
-
--- КЕЙБИНД (клавиша активации) ----------------------------------
-main:AddKeybind("Sample: keybind", My.FeatureKey, function(key)
-    My.FeatureKey = key
-end)
-
--- ДРОПДАУН (выбор варианта) ------------------------------------
-main:AddDropdown("Sample: mode", { "Mode 1", "Mode 2", "Mode 3" }, My.FeatureMode, function(v)
-    My.FeatureMode = v
-    -- >>> ВСТАВЬ СЮДА: реакцию на смену режима <<<
-end)
-
--- КНОПКА (разовое действие) ------------------------------------
-main:AddButton("Sample: button", function()
-    -- >>> ВСТАВЬ СЮДА: действие по нажатию кнопки <<<
-end)
-
--- ------------------------------------------------------------
--- 4) НАЖАТИЕ КЛАВИШИ — кейбинд переключает функцию
--- ------------------------------------------------------------
-UserInputService.InputBegan:Connect(function(input, gpe)
-    if gpe then return end
-    if input.UserInputType == Enum.UserInputType.Keyboard
-        and input.KeyCode.Name == My.FeatureKey then
-        My.FeatureEnabled = not My.FeatureEnabled
-        -- >>> ВСТАВЬ СЮДА: что происходит при нажатии клавиши <<<
-    end
-end)
-
--- ------------------------------------------------------------
--- 5) ПОСТОЯННЫЙ ЦИКЛ — выполняется каждый кадр,
---    пока функция включена тогглом или клавишей
--- ------------------------------------------------------------
-RunService.Heartbeat:Connect(function()
-    if My.FeatureEnabled then
-        -- >>> ВСТАВЬ СЮДА: основную логику функции <<<
-        -- доступные значения: My.FeatureValue, My.FeatureMode
-    end
+main:AddButton("Unload Vavilon", function()
+    win:Destroy()
 end)
 
 -- ------------------------------------------------------------
@@ -2954,6 +2909,7 @@ local function rescanSkins()
         end
     end
 end
+rescanSkinsRef = rescanSkins
 
 local function clearAllSkins()
     local character = LocalPlayer.Character
@@ -3622,6 +3578,15 @@ local function isCrosshairNamed(name)
     return false
 end
 
+local function isOurGuiInstance(inst)
+    local node = inst
+    while node and node ~= game do
+        if node == crosshairGui or node == win._gui then return true end
+        node = node.Parent
+    end
+    return false
+end
+
 local function sweepDefaultCrosshair(hide)
     local holders = {}
     local ok, coreGui = pcall(function() return game:GetService("CoreGui") end)
@@ -3632,7 +3597,7 @@ local function sweepDefaultCrosshair(hide)
         local okSweep, descendants = pcall(function() return holder:GetDescendants() end)
         if okSweep then
             for _, d in ipairs(descendants) do
-                if d:IsA("GuiObject") and isCrosshairNamed(d.Name) then
+                if d:IsA("GuiObject") and not isOurGuiInstance(d) and isCrosshairNamed(d.Name) then
                     if hide then
                         if crosshairVisibility[d] == nil then
                             crosshairVisibility[d] = d.Visible
@@ -3679,7 +3644,7 @@ local function dumpCrosshairCandidates()
         local okList, children = pcall(function() return holder:GetChildren() end)
         if okList then
             for _, child in ipairs(children) do
-                if child:IsA("ScreenGui") and child.Name ~= "_vavilon_crosshair" then
+                if child:IsA("ScreenGui") and child ~= crosshairGui and child ~= win._gui then
                     print("[Vavilon Crosshair] экран: " .. child.Name)
                 end
             end
@@ -3861,5 +3826,5 @@ win:EnableConfigs()
 --    загрузке конфига, а не только при клике, используй OnSet:
 --
 --    local el = main:AddToggle("X", false, nil)
---    el.OnSet = function(v) My.X = v end
+--    el.OnSet = function(v) SomeState.X = v end
 -- ------------------------------------------------------------
