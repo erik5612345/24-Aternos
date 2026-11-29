@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.7.4",
+    Version = "1.7.5",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2593,9 +2593,76 @@ local function playStorageSounds(st, skinNorm)
     end)
 end
 
+local function playSkinScriptSfx(st, skinName, kind)
+    if not SkinState.PlayAnims then return end
+    if not skinAssets or not st then return end
+    local wantEquip = norm(kind or "equip") == "equip"
+    local function matchSfx(name)
+        local n = norm(name)
+        if wantEquip then
+            return n:find("equip", 1, true) ~= nil or n:find("pull", 1, true) ~= nil or n == "on"
+        end
+        return n:find("attack", 1, true) ~= nil or n:find("slash", 1, true) ~= nil
+            or n:find("swing", 1, true) ~= nil or n:find("atk", 1, true) ~= nil
+            or n:find("hit", 1, true) ~= nil
+    end
+    local found = {}
+    local root = skinAssets:FindFirstChild("SkinScripts")
+    if root then
+        local n = norm(skinName)
+        for _, c in ipairs(root:GetChildren()) do
+            if norm(c.Name) == n then
+                for _, s in ipairs(c:GetDescendants()) do
+                    if s:IsA("Sound") and s.SoundId ~= "" and matchSfx(s.Name) then
+                        table.insert(found, s)
+                    end
+                end
+                break
+            end
+        end
+    end
+    if #found == 0 and knivesFolder then
+        local n = norm(skinName)
+        for _, c in ipairs(knivesFolder:GetChildren()) do
+            if norm(c.Name) == n then
+                for _, s in ipairs(c:GetDescendants()) do
+                    if s:IsA("Sound") and s.SoundId ~= "" and matchSfx(s.Name) then
+                        table.insert(found, s)
+                    end
+                end
+                break
+            end
+        end
+    end
+    if #found == 0 then return end
+    local groups = {}
+    for _, s in ipairs(found) do
+        local base = norm(s.Name):gsub("%d+$", "")
+        groups[base] = groups[base] or {}
+        table.insert(groups[base], s)
+    end
+    local picks = {}
+    for _, list in pairs(groups) do
+        picks[#picks + 1] = list[math.random(#list)]
+    end
+    for _, s in ipairs(picks) do
+        pcall(function()
+            local copy = Instance.new("Sound")
+            copy.SoundId = s.SoundId
+            copy.Volume = s.Volume
+            copy.PlaybackSpeed = s.PlaybackSpeed
+            copy.Parent = workspace
+            copy:Play()
+            table.insert(st.sounds, copy)
+            copy.Ended:Connect(function() copy:Destroy() end)
+        end)
+    end
+end
+
 local function playSkinAnimAndSound(st, skinNorm, humanoid)
     if not SkinState.PlayAnims then return end
     playStorageSounds(st, skinNorm)
+    pcall(playSkinScriptSfx, st, skinNorm, "equip")
     local data = KNIFE_ANIMS[skinNorm]
     if not data then
         local animId = findSkinAnim(skinNorm)
@@ -3437,6 +3504,7 @@ local function applyGunSkin(tool, skinName)
             st.hidden = hideToolParts(tool, clone)
             applyStorageExtras(st, skinName, clone, tool.Name)
             runGameSkinScript(st, skinName, tool)
+            pcall(playSkinScriptSfx, st, skinName, "equip")
             setStatus(tool.Name .. ": skin " .. skinName .. " applied")
         elseif source and copyAppearance(source, findDefaultPart(tool)) then
             setStatus(tool.Name .. ": skin " .. skinName .. " applied (texture)")
@@ -3505,6 +3573,14 @@ local function applyToolSkins(tool)
             s:Play()
             s.Ended:Connect(function() s:Destroy() end)
             task.delay(4, function() if s.Parent then s:Destroy() end end)
+        end)
+    end
+    if not tool:GetAttribute("_vavilonKnifeSfxHooked") then
+        tool:SetAttribute("_vavilonKnifeSfxHooked", true)
+        tool.Activated:Connect(function()
+            local skinSel = SkinState.Selection["[" .. tool.Name .. "]"]
+            local st = toolState[tool] or { sounds = {} }
+            pcall(playSkinScriptSfx, st, st.skinNorm or skinSel, "attack")
         end)
     end
     local sig = tool.Name .. ":" .. skin
@@ -4574,7 +4650,7 @@ skinTab:AddButton("Copy DEEP Dump (current skin)", function()
     local lines = {}
     local function add(s) lines[#lines + 1] = tostring(s) end
     add("===== VAVILON DEEP DUMP " .. tostring(VavilonUI.Version) .. " =====")
-    add("PlacementMode=" .. tostring(SkinState.KnifePlacement) .. " StorageExtras=" .. tostring(SkinState.StorageExtras) .. " SkinsEnabled=" .. tostring(SkinState.SkinsEnabled) .. " PlayAnims=" .. tostring(SkinState.PlayAnims))
+    add("PlacementMode=" .. tostring(SkinState.KnifePlacement) .. " StorageExtras=" .. tostring(SkinState.StorageExtras) .. " SkinsEnabled=" .. tostring(SkinState.Enabled) .. " PlayAnims=" .. tostring(SkinState.PlayAnims))
     local selParts = {}
     for k, v in pairs(SkinState.Selection) do selParts[#selParts + 1] = k .. " = " .. tostring(v) end
     table.sort(selParts)
@@ -5470,6 +5546,7 @@ unloadRef = function()
                 tool:SetAttribute("_vavilonSkinSig", nil)
                 tool:SetAttribute("_vavilonHooked", nil)
                 tool:SetAttribute("_vavilonSoundHooked", nil)
+                tool:SetAttribute("_vavilonKnifeSfxHooked", nil)
             end
         end
     end)
