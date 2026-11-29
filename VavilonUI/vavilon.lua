@@ -2141,6 +2141,47 @@ local function norm(s)
     return (tostring(s):lower():gsub(" ", ""))
 end
 
+-- per-skin grip corrections tuned by the user in the Skins tab
+local USER_KNIFE_OFFSETS = {}
+
+local function userKnifeOffset(skinNorm)
+    local e = USER_KNIFE_OFFSETS[skinNorm]
+    if not e then return CFrame.new() end
+    return CFrame.new(e[1] or 0, e[2] or 0, e[3] or 0)
+        * CFrame.Angles(math.rad(e[4] or 0), math.rad(e[5] or 0), math.rad(e[6] or 0))
+end
+
+local function saveKnifeGrips()
+    pcall(function()
+        if type(writefile) ~= "function" then return end
+        ensureConfigFolder()
+        local data = {}
+        for k, e in pairs(USER_KNIFE_OFFSETS) do
+            data[k] = { e[1] or 0, e[2] or 0, e[3] or 0, e[4] or 0, e[5] or 0, e[6] or 0 }
+        end
+        writefile(VavilonUI.ConfigFolder .. "/knife_grips.json", HttpService:JSONEncode(data))
+    end)
+end
+
+local function loadKnifeGrips()
+    pcall(function()
+        if type(readfile) ~= "function" or type(isfile) ~= "function" then return end
+        local path = VavilonUI.ConfigFolder .. "/knife_grips.json"
+        if not isfile(path) then return end
+        local data = HttpService:JSONDecode(readfile(path))
+        if type(data) ~= "table" then return end
+        for k, v in pairs(data) do
+            if type(v) == "table" and #v >= 6 then
+                USER_KNIFE_OFFSETS[k] = {
+                    tonumber(v[1]) or 0, tonumber(v[2]) or 0, tonumber(v[3]) or 0,
+                    tonumber(v[4]) or 0, tonumber(v[5]) or 0, tonumber(v[6]) or 0,
+                }
+            end
+        end
+    end)
+end
+loadKnifeGrips()
+
 local function toSoundId(value)
     value = tostring(value)
     if value:find("rbxasset", 1, true) then return value end
@@ -2453,8 +2494,9 @@ local function applyKnifeSkin(tool, skinName)
     end
 
     local skinNorm = norm(skinName)
-    local offset = KNIFE_OFFSETS[skinNorm]
-    local special = offset ~= nil
+    local baseOffset = KNIFE_OFFSETS[skinNorm]
+    local offset = baseOffset * userKnifeOffset(skinNorm)
+    local special = baseOffset ~= nil
 
     local st = { welds = {}, sounds = {}, clones = {}, hidden = {} }
     st.skinNorm = skinNorm
@@ -2502,9 +2544,21 @@ local function applyKnifeSkin(tool, skinName)
         clone.Name = skinNorm
         clone:SetAttribute("_skinclone", true)
         local ok = false
+        local target = defaultPart.CFrame * userKnifeOffset(skinNorm)
+        local ourHandle = tool:FindFirstChild("Handle")
+        if source:IsA("Tool") and ourHandle and ourHandle:IsA("BasePart") then
+            local srcGrip = source.Grip
+            if srcGrip then
+                target = ourHandle.CFrame
+                    * ourHandle.CFrame:ToObjectSpace(defaultPart.CFrame):Inverse()
+                    * tool.Grip
+                    * srcGrip:Inverse()
+                    * userKnifeOffset(skinNorm)
+            end
+        end
         if clone:IsA("Model") then
+            local cloneHandle = clone:FindFirstChild("Handle")
             if not clone.PrimaryPart then
-                local cloneHandle = clone:FindFirstChild("Handle")
                 if cloneHandle and cloneHandle:IsA("BasePart") then
                     clone.PrimaryPart = cloneHandle
                 else
@@ -2517,11 +2571,13 @@ local function applyKnifeSkin(tool, skinName)
                 end
             end
             if clone.PrimaryPart then
-                clone:PivotTo(defaultPart.CFrame)
+                local pivot = clone:GetPivot()
+                local anchorPart = (cloneHandle and cloneHandle:IsA("BasePart")) and cloneHandle or clone.PrimaryPart
+                clone:PivotTo(target * anchorPart.CFrame:Inverse() * pivot)
                 ok = weldCloneToPart(st, clone, defaultPart)
             end
         elseif clone:IsA("BasePart") then
-            clone.CFrame = defaultPart.CFrame
+            clone.CFrame = target
             ok = weldCloneToPart(st, clone, defaultPart)
         end
         if ok then
@@ -2955,7 +3011,7 @@ local function dumpDebug()
     if knivesFolder then
         local names = {}
         for _, c in ipairs(knivesFolder:GetChildren()) do
-            table.insert(names, c.Name)
+            table.insert(names, c.ClassName .. ":" .. c.Name)
         end
         print("  дети Knives:", table.concat(names, " | "))
     end
@@ -3015,6 +3071,64 @@ skinTab:AddDropdown("Knife", KNIFE_SKINS, "Default", function(v)
 end, "skin:[Knife]").OnSet = function(v)
     setSkinFor("[Knife]", v)
 end
+
+skinTab:AddSection("Knife Grip Tuning")
+
+skinTab:AddLabel("Pick a skin above, equip the knife, then tune the sliders (saved automatically).", 30)
+
+local gripPending = false
+local function applyGripNow()
+    local character = LocalPlayer.Character
+    if character then
+        for _, tool in ipairs(character:GetChildren()) do
+            if tool:IsA("Tool") then
+                tool:SetAttribute("_vavilonSkinSig", nil)
+            end
+        end
+    end
+    if SkinState.Enabled then
+        rescanSkins()
+    end
+end
+
+local function queueGripApply()
+    if gripPending then return end
+    gripPending = true
+    task.delay(0.15, function()
+        gripPending = false
+        applyGripNow()
+    end)
+end
+
+local function currentKnifeSkinNorm()
+    return norm(SkinState.Selection["[Knife]"] or "Default")
+end
+
+local function setGripComponent(idx, v)
+    local key = currentKnifeSkinNorm()
+    if key == "default" then return end
+    local e = USER_KNIFE_OFFSETS[key]
+    if not e then
+        e = { 0, 0, 0, 0, 0, 0 }
+        USER_KNIFE_OFFSETS[key] = e
+    end
+    e[idx] = v
+    saveKnifeGrips()
+    queueGripApply()
+end
+
+skinTab:AddSlider("Grip Pos X", -2, 2, 0.05, 0, function(v) setGripComponent(1, v) end)
+skinTab:AddSlider("Grip Pos Y", -2, 2, 0.05, 0, function(v) setGripComponent(2, v) end)
+skinTab:AddSlider("Grip Pos Z", -2, 2, 0.05, 0, function(v) setGripComponent(3, v) end)
+skinTab:AddSlider("Grip Rot X", -180, 180, 5, 0, function(v) setGripComponent(4, v) end)
+skinTab:AddSlider("Grip Rot Y", -180, 180, 5, 0, function(v) setGripComponent(5, v) end)
+skinTab:AddSlider("Grip Rot Z", -180, 180, 5, 0, function(v) setGripComponent(6, v) end)
+
+skinTab:AddButton("Reset Grip For This Skin", function()
+    USER_KNIFE_OFFSETS[currentKnifeSkinNorm()] = nil
+    saveKnifeGrips()
+    applyGripNow()
+end)
 
 for _, gunName in ipairs(GUN_NAMES) do
     local key = "[" .. gunName .. "]"
