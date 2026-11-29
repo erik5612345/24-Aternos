@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.7.1",
+    Version = "1.7.2",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2112,6 +2112,7 @@ local KNIFE_OFFSETS = {
 }
 
 local KNIFE_FINE_OFFSETS = {}
+local SKIN_REFERENCE_CFRAMES = {}
 
 local ELECTRIC_OFFSET = CFrame.new(-0.00207519531, 0.0318723917, 0.0401077271, 0, 0, -1, 0, 1, 0, 1, 0, 0)
 local GUN_OFFSETS = {
@@ -2343,40 +2344,65 @@ local function copyAppearance(source, target)
     return false
 end
 
+local GENERIC_SKIN_ANIM = "rbxassetid://8254762807"
+
+local function findStorageAnim(skinName)
+    if not skinAssets then return nil end
+    local storage = skinAssets:FindFirstChild("SkinScriptsStorage")
+    if not storage then return nil end
+    local n = norm(skinName)
+    for _, c in ipairs(storage:GetChildren()) do
+        if c:IsA("Folder") and norm(c.Name) == n then
+            local fallback = nil
+            for _, d in ipairs(c:GetDescendants()) do
+                if d:IsA("Animation") then
+                    local dn = norm(d.Name)
+                    if dn:find("knife", 1, true) or dn:find("equip", 1, true) then
+                        return d.AnimationId
+                    end
+                    if not fallback then fallback = d.AnimationId end
+                end
+            end
+            return fallback
+        end
+    end
+    return nil
+end
+
 local function findSkinAnim(skinName)
     if not skinAssets then return nil end
     local root = skinAssets:FindFirstChild("KnifeSkinAnimation")
-    if not root then return nil end
-    local node = root:FindFirstChild(skinName)
-    if not node then
-        local n = norm(skinName)
-        for _, c in ipairs(root:GetChildren()) do
-            if norm(c.Name) == n then
-                node = c
-                break
+    local ksaId = nil
+    if root then
+        local node = root:FindFirstChild(skinName)
+        if not node then
+            local n = norm(skinName)
+            for _, c in ipairs(root:GetChildren()) do
+                if norm(c.Name) == n then
+                    node = c
+                    break
+                end
             end
         end
-    end
-    if not node then
-        local storage = skinAssets and skinAssets:FindFirstChild("SkinScriptsStorage")
-        if storage then
-            local n = norm(skinName)
-            for _, c in ipairs(storage:GetChildren()) do
-                if c:IsA("Folder") and norm(c.Name) == n then
-                    for _, d in ipairs(c:GetDescendants()) do
-                        if d:IsA("Animation") then return d.AnimationId end
+        if node then
+            if node:IsA("Animation") then
+                ksaId = node.AnimationId
+            elseif node:IsA("StringValue") and node.Value ~= "" then
+                ksaId = node.Value
+            else
+                for _, d in ipairs(node:GetDescendants()) do
+                    if d:IsA("Animation") then
+                        ksaId = d.AnimationId
+                        break
                     end
                 end
             end
         end
-        return nil
     end
-    if node:IsA("Animation") then return node.AnimationId end
-    if node:IsA("StringValue") and node.Value ~= "" then return node.Value end
-    for _, d in ipairs(node:GetDescendants()) do
-        if d:IsA("Animation") then return d.AnimationId end
-    end
-    return nil
+    if ksaId and ksaId ~= GENERIC_SKIN_ANIM then return ksaId end
+    local storageId = findStorageAnim(skinName)
+    if storageId then return storageId end
+    return ksaId
 end
 
 local function runGameSkinScript(st, skinName, parent)
@@ -2700,6 +2726,39 @@ local function folderRelRotation(source)
     return nil
 end
 
+local function assemblyAxisSizes(source)
+    if not (source and source:IsA("BasePart")) then return nil end
+    local srcCF = source.CFrame
+    local mins = { math.huge, math.huge, math.huge }
+    local maxs = { -math.huge, -math.huge, -math.huge }
+    local signs = { { 1, 1, 1 }, { 1, 1, -1 }, { 1, -1, 1 }, { 1, -1, -1 }, { -1, 1, 1 }, { -1, 1, -1 }, { -1, -1, 1 }, { -1, -1, -1 } }
+    local function grow(cf, size)
+        local rx, ry, rz = size.X / 2, size.Y / 2, size.Z / 2
+        for _, s in ipairs(signs) do
+            local wp = cf * Vector3.new(s[1] * rx, s[2] * ry, s[3] * rz)
+            local lp = srcCF:PointToObjectSpace(wp)
+            local vals = { lp.X, lp.Y, lp.Z }
+            for j = 1, 3 do
+                if vals[j] < mins[j] then mins[j] = vals[j] end
+                if vals[j] > maxs[j] then maxs[j] = vals[j] end
+            end
+        end
+    end
+    local count = 0
+    local ok = pcall(function()
+        grow(source.CFrame, source.Size)
+        count = count + 1
+        for _, d in ipairs(source:GetDescendants()) do
+            if d:IsA("BasePart") then
+                grow(d.CFrame, d.Size)
+                count = count + 1
+            end
+        end
+    end)
+    if not ok or count == 0 then return nil end
+    return Vector3.new(maxs[1] - mins[1], maxs[2] - mins[2], maxs[3] - mins[3])
+end
+
 local function axisAlignRotation(source, defaultPart)
     local ok, rot = pcall(function()
         if not (source:IsA("BasePart") and defaultPart:IsA("BasePart")) then return nil end
@@ -2712,7 +2771,9 @@ local function axisAlignRotation(source, defaultPart)
             end)
             return { t[1][2], t[2][2], t[3][2] }
         end
-        local sr, dr = rank(source.Size), rank(defaultPart.Size)
+        local srcSize = assemblyAxisSizes(source) or source.Size
+        local defSize = assemblyAxisSizes(defaultPart) or defaultPart.Size
+        local sr, dr = rank(srcSize), rank(defSize)
         local S = { axes[sr[1]], axes[sr[2]], axes[sr[3]] }
         local D = { axes[dr[1]], axes[dr[2]], axes[dr[3]] }
         local function det(c1, c2, c3)
@@ -2776,12 +2837,52 @@ local function startCloneTrace(st)
     end
 end
 
+local function captureNativeSkinRef(tool, skinName)
+    if not skinName or skinName == "Default" then return end
+    local key = norm(skinName)
+    if SKIN_REFERENCE_CFRAMES[key] then return end
+    local defaultPart = tool:FindFirstChild("Default")
+    if not (defaultPart and defaultPart:IsA("BasePart")) then return end
+    local function rootOf(inst)
+        while inst and inst.Parent ~= tool do
+            inst = inst.Parent
+        end
+        return inst
+    end
+    local ref = nil
+    for _, w in ipairs(tool:GetDescendants()) do
+        if w:IsA("Weld") or w:IsA("WeldConstraint") then
+            local p0, p1 = w.Part0, w.Part1
+            if p0 and p1 then
+                local other = nil
+                if p0 == defaultPart then other = rootOf(p1) end
+                if p1 == defaultPart then other = rootOf(p0) end
+                if other and other ~= defaultPart and other.Name ~= "Handle"
+                    and other:GetAttribute("_skinclone") ~= true then
+                    ref = other
+                    break
+                end
+            end
+        end
+    end
+    if not ref then return end
+    local ok, relC = pcall(function()
+        local refCF = ref:IsA("BasePart") and ref.CFrame or ref:GetPivot()
+        return defaultPart.CFrame:ToObjectSpace(refCF)
+    end)
+    if ok and relC then
+        SKIN_REFERENCE_CFRAMES[key] = relC
+        print("[Vavilon Skins] captured game skin reference: " .. tostring(skinName) .. " rel=" .. tostring(relC))
+    end
+end
+
 local function applyKnifeSkin(tool, skinName)
     local character = tool.Parent
     if not character then return end
     local humanoid = character:FindFirstChildOfClass("Humanoid")
     if not humanoid then return end
 
+    captureNativeSkinRef(tool, skinName)
     clearTool(tool)
     if skinName == "Default" then return end
 
@@ -2898,7 +2999,12 @@ local function applyKnifeSkin(tool, skinName)
         rel = folderRelRotation(source) or CFrame.new()
         target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * rel * fine * userKnifeOffset(skinNorm)
     else
-        rel = axisAlignRotation(source, defaultPart) or folderRelRotation(source) or CFrame.new()
+        local ref = SKIN_REFERENCE_CFRAMES[skinNorm]
+        if ref then
+            rel = ref
+        else
+            rel = axisAlignRotation(source, defaultPart) or folderRelRotation(source) or CFrame.new()
+        end
         target = defaultPart.CFrame * rel * fine * userKnifeOffset(skinNorm)
     end
     st.rel = rel
@@ -3321,7 +3427,17 @@ local function applyToolSkins(tool)
         end)
     end
     local sig = tool.Name .. ":" .. skin
-    if tool:GetAttribute("_vavilonSkinSig") == sig then return end
+    if tool:GetAttribute("_vavilonSkinSig") == sig then
+        local st = toolState[tool]
+        if st and st.skinNorm and SkinState.PlayAnims then
+            local character = tool.Parent
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            if humanoid then
+                pcall(playSkinAnimAndSound, st, st.skinNorm, humanoid)
+            end
+        end
+        return
+    end
     tool:SetAttribute("_vavilonSkinSig", sig)
     setStatus(tool.Name .. ": applying " .. skin)
     if tool.Name == "[Knife]" or norm(tool.Name) == "knife" then
@@ -3788,6 +3904,13 @@ skinTab:AddButton("Copy Skin Diagnostics", function()
     add("Vavilon " .. tostring(VavilonUI.Version) .. " PLACEMENT DIAG")
     add("PlacementMode: " .. tostring(SkinState.KnifePlacement))
     add("StorageExtras: " .. tostring(SkinState.StorageExtras))
+    local refCount = 0
+    local refNames = {}
+    for k in pairs(SKIN_REFERENCE_CFRAMES) do
+        refCount = refCount + 1
+        refNames[#refNames + 1] = tostring(k)
+    end
+    add("CapturedRefs(" .. refCount .. "): " .. table.concat(refNames, ", "))
     add("SkinModules=" .. tostring(skinModules ~= nil)
         .. " Knives=" .. tostring(knivesFolder ~= nil)
         .. " Meshes=" .. tostring(meshesFolder ~= nil)
@@ -3937,6 +4060,13 @@ skinTab:AddButton("Copy FULL Diagnostics", function()
     add("===== VAVILON FULL DIAG " .. tostring(VavilonUI.Version) .. " =====")
     add("PlacementMode: " .. tostring(SkinState.KnifePlacement))
     add("StorageExtras: " .. tostring(SkinState.StorageExtras))
+    local refCount = 0
+    local refNames = {}
+    for k in pairs(SKIN_REFERENCE_CFRAMES) do
+        refCount = refCount + 1
+        refNames[#refNames + 1] = tostring(k)
+    end
+    add("CapturedRefs(" .. refCount .. "): " .. table.concat(refNames, ", "))
     add("SkinsEnabled=" .. tostring(SkinState.Enabled) .. " PlayAnims=" .. tostring(SkinState.PlayAnims))
     add("CustomSound=" .. tostring(SkinState.CustomSoundEnabled) .. " preset=" .. tostring(SkinState.CustomPreset) .. " id=" .. tostring(SkinState.CustomSoundId))
     add("HitSound=" .. tostring(SkinState.HitSoundEnabled) .. " preset=" .. tostring(SkinState.HitPreset) .. " id=" .. tostring(SkinState.HitCustomId))
@@ -4200,6 +4330,141 @@ skinTab:AddButton("Copy FULL Diagnostics", function()
     if setclipboard then setclipboard(text) end
     print(text)
     setStatus("FULL diagnostics copied - paste in chat")
+end)
+
+skinTab:AddButton("Copy ALL Knife Assets (one-time)", function()
+    local function r3(n) return math.floor(n * 1000 + 0.5) / 1000 end
+    local function v3s(v) return r3(v.X) .. "," .. r3(v.Y) .. "," .. r3(v.Z) end
+    local function rankStr(size)
+        local t = { { size.X, "X" }, { size.Y, "Y" }, { size.Z, "Z" } }
+        table.sort(t, function(a, b)
+            if a[1] ~= b[1] then return a[1] > b[1] end
+            return a[2] < b[2]
+        end)
+        return t[1][2] .. ">" .. t[2][2] .. ">" .. t[3][2]
+    end
+    local lines = {}
+    local function add(s) lines[#lines + 1] = tostring(s) end
+    add("===== VAVILON ALL-KNIFE ASSETS " .. tostring(VavilonUI.Version) .. " =====")
+    local storage = skinAssets and skinAssets:FindFirstChild("SkinScriptsStorage")
+    local ksa = skinAssets and skinAssets:FindFirstChild("KnifeSkinAnimation")
+    if knivesFolder then
+        local kids = knivesFolder:GetChildren()
+        add("--- KNIVES (" .. #kids .. ") ---")
+        for _, src in ipairs(kids) do
+            local sizeStr = "-"
+            if src:IsA("BasePart") then sizeStr = v3s(src.Size) end
+            add("KNIFE " .. src.Name .. " cls=" .. src.ClassName .. " size=" .. sizeStr)
+            if src:IsA("BasePart") then
+                pcall(function()
+                    local eff = assemblyAxisSizes(src)
+                    if eff then add("  axes=" .. rankStr(eff)) end
+                end)
+            end
+            for _, d in ipairs(src:GetDescendants()) do
+                if d:IsA("BasePart") then
+                    pcall(function()
+                        local srcCF = src:IsA("BasePart") and src.CFrame or src:GetPivot()
+                        local rel = srcCF:ToObjectSpace(d.CFrame)
+                        add("  + " .. d.Name .. " cls=" .. d.ClassName .. " size=" .. v3s(d.Size) .. " rel=" .. tostring(rel))
+                    end)
+                end
+            end
+            local n = norm(src.Name)
+            local stModels, stAnims = {}, {}
+            if storage then
+                for _, f in ipairs(storage:GetChildren()) do
+                    if f:IsA("Folder") and norm(f.Name) == n then
+                        for _, m in ipairs(f:GetChildren()) do
+                            if m:IsA("Model") then stModels[#stModels + 1] = m.Name end
+                        end
+                        for _, a in ipairs(f:GetDescendants()) do
+                            if a:IsA("Animation") then stAnims[#stAnims + 1] = a.Name .. ":" .. a.AnimationId end
+                        end
+                    end
+                end
+            end
+            local ksaId = "-"
+            if ksa then
+                local node = ksa:FindFirstChild(src.Name)
+                if not node then
+                    for _, c in ipairs(ksa:GetChildren()) do
+                        if norm(c.Name) == n then
+                            node = c
+                            break
+                        end
+                    end
+                end
+                if node then
+                    if node:IsA("Animation") then ksaId = node.AnimationId
+                    elseif node:IsA("StringValue") and node.Value ~= "" then ksaId = node.Value
+                    else
+                        for _, a in ipairs(node:GetDescendants()) do
+                            if a:IsA("Animation") then ksaId = a.AnimationId break end
+                        end
+                    end
+                end
+            end
+            add("  storage=models[" .. table.concat(stModels, ",") .. "] anims[" .. table.concat(stAnims, ",") .. "] ksa=" .. ksaId)
+        end
+    end
+    local text = table.concat(lines, "\n")
+    if setclipboard then setclipboard(text) end
+    print(text)
+    setStatus("ALL knife assets copied (" .. #lines .. " lines) - paste in chat")
+end)
+
+skinTab:AddButton("Copy ALL Gun Assets (one-time)", function()
+    local function r3(n) return math.floor(n * 1000 + 0.5) / 1000 end
+    local function v3s(v) return r3(v.X) .. "," .. r3(v.Y) .. "," .. r3(v.Z) end
+    local lines = {}
+    local function add(s) lines[#lines + 1] = tostring(s) end
+    add("===== VAVILON ALL-GUN ASSETS " .. tostring(VavilonUI.Version) .. " =====")
+    if meshesFolder then
+        local kids = meshesFolder:GetChildren()
+        add("--- GUN MESH FOLDERS (" .. #kids .. ") ---")
+        for _, f in ipairs(kids) do
+            local parts = {}
+            for _, d in ipairs(f:GetDescendants()) do
+                if d:IsA("BasePart") then parts[#parts + 1] = d.Name .. "[" .. v3s(d.Size) .. "]" end
+            end
+            add("GMESH " .. f.Name .. ": " .. table.concat(parts, " | "))
+        end
+    end
+    local storage = skinAssets and skinAssets:FindFirstChild("SkinScriptsStorage")
+    if storage then
+        local kids = storage:GetChildren()
+        add("--- STORAGE FOLDERS (" .. #kids .. ") ---")
+        for _, f in ipairs(kids) do
+            if f:IsA("Folder") then
+                local models, anims = {}, {}
+                for _, m in ipairs(f:GetChildren()) do
+                    if m:IsA("Model") then models[#models + 1] = m.Name end
+                end
+                for _, a in ipairs(f:GetDescendants()) do
+                    if a:IsA("Animation") then anims[#anims + 1] = a.Name .. ":" .. a.AnimationId end
+                end
+                add("GSTORE " .. f.Name .. ": models[" .. table.concat(models, ",") .. "] anims[" .. table.concat(anims, ",") .. "]")
+            end
+        end
+    end
+    local text = table.concat(lines, "\n")
+    if setclipboard then setclipboard(text) end
+    print(text)
+    setStatus("ALL gun assets copied (" .. #lines .. " lines) - paste in chat")
+end)
+
+skinTab:AddButton("Copy Captured Skin References", function()
+    local lines = {}
+    local n = 0
+    for k, v in pairs(SKIN_REFERENCE_CFRAMES) do
+        n = n + 1
+        lines[#lines + 1] = tostring(k) .. " = CFrame.new(" .. tostring(v) .. ")"
+    end
+    local text = "VAVILON SKIN REFS " .. tostring(VavilonUI.Version) .. " (" .. n .. ")\n" .. table.concat(lines, "\n")
+    if setclipboard then setclipboard(text) end
+    print(text)
+    setStatus("Captured " .. n .. " skin references copied")
 end)
 
 skinTab:AddButton("Preview Selected Sound", function()
