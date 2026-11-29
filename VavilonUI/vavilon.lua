@@ -68,11 +68,12 @@ end
 local GOLD_STROKE = Color3.fromRGB(212, 175, 55)
 
 local function withOutline(t)
-    if t.Outline and t.TextStroke then return t end
+    if t.Outline and t.TextStroke and t.Muted then return t end
     local copy = {}
     for k, v in pairs(t) do copy[k] = v end
     if not copy.Outline then copy.Outline = darken(t.Text, 0.25) end
     copy.TextStroke = copy.TextStroke or GOLD_STROKE
+    copy.Muted = copy.Muted or darken(t.Text, 0.22)
     return copy
 end
 
@@ -84,6 +85,7 @@ local function theme()
         if VavilonUI.TextOverride then copy.Text = VavilonUI.TextOverride end
         if VavilonUI.AccentOverride then copy.Accent = VavilonUI.AccentOverride end
         if VavilonUI.StrokeOverride then copy.TextStroke = VavilonUI.StrokeOverride end
+        copy.Muted = darken(copy.Text, 0.22)
         return copy
     end
     return t
@@ -351,9 +353,64 @@ function VavilonUI.CreateWindow(config)
     sidebarGradient.Transparency = NumberSequence.new(0, 0.25)
     sidebarGradient.Parent = sidebar
 
+    -- profile card
+    local profileCard = Instance.new("Frame")
+    profileCard.Name = "ProfileCard"
+    profileCard.Size = UDim2.new(1, -14, 0, 56)
+    profileCard.Position = UDim2.new(0, 7, 0, 8)
+    profileCard.BackgroundColor3 = theme().Panel
+    profileCard.BackgroundTransparency = 0.25
+    profileCard.BorderSizePixel = 0
+    profileCard.Parent = sidebar
+    corner(profileCard, 10)
+
+    local avatarImg = Instance.new("ImageLabel")
+    avatarImg.Size = UDim2.new(0, 40, 0, 40)
+    avatarImg.Position = UDim2.new(0, 8, 0.5, -20)
+    avatarImg.BackgroundColor3 = theme().AccentLight
+    avatarImg.BorderSizePixel = 0
+    avatarImg.Parent = profileCard
+    corner(avatarImg, 20)
+    pcall(function()
+        avatarImg.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(LocalPlayer.UserId) .. "&w=150&h=150"
+    end)
+
+    local profileName = Instance.new("TextLabel")
+    profileName.Size = UDim2.new(1, -58, 0, 18)
+    profileName.Position = UDim2.new(0, 54, 0, 9)
+    profileName.BackgroundTransparency = 1
+    profileName.Text = LocalPlayer.DisplayName
+    profileName.TextColor3 = theme().Text
+    profileName.Font = Enum.Font.GothamBold
+    profileName.TextSize = 13
+    profileName.TextXAlignment = Enum.TextXAlignment.Left
+    profileName.TextTruncate = Enum.TextTruncate.AtEnd
+    profileName.Parent = profileCard
+    addTextStroke(profileName, 1)
+
+    local profileSub = Instance.new("TextLabel")
+    profileSub.Size = UDim2.new(1, -58, 0, 14)
+    profileSub.Position = UDim2.new(0, 54, 0, 27)
+    profileSub.BackgroundTransparency = 1
+    profileSub.Text = "@" .. LocalPlayer.Name
+    profileSub.TextColor3 = theme().Muted
+    profileSub.Font = Enum.Font.Gotham
+    profileSub.TextSize = 11
+    profileSub.TextXAlignment = Enum.TextXAlignment.Left
+    profileSub.TextTruncate = Enum.TextTruncate.AtEnd
+    profileSub.Parent = profileCard
+
+    addThemeHook(function(t)
+        if window.Destroyed then return end
+        profileCard.BackgroundColor3 = t.Panel
+        avatarImg.BackgroundColor3 = t.AccentLight
+        profileName.TextColor3 = t.Text
+        profileSub.TextColor3 = t.Muted
+    end)
+
     local tabHolder = Instance.new("ScrollingFrame")
-    tabHolder.Size = UDim2.new(1, -14, 1, -20)
-    tabHolder.Position = UDim2.new(0, 7, 0, 10)
+    tabHolder.Size = UDim2.new(1, -14, 1, -80)
+    tabHolder.Position = UDim2.new(0, 7, 0, 70)
     tabHolder.BackgroundTransparency = 1
     tabHolder.BorderSizePixel = 0
     tabHolder.ScrollBarThickness = 3
@@ -863,8 +920,8 @@ function VavilonUI.CreateWindow(config)
             label.Size = UDim2.new(1, -60, 1, 0)
             label.BackgroundTransparency = 1
             label.Text = text
-            label.TextColor3 = theme().Text
-            label.Font = Enum.Font.GothamBold
+            label.TextColor3 = theme().Muted
+            label.Font = Enum.Font.Gotham
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
             label.Parent = row
@@ -904,7 +961,7 @@ function VavilonUI.CreateWindow(config)
 
             addThemeHook(function(t)
                 if window.Destroyed then return end
-                label.TextColor3 = t.Text
+                label.TextColor3 = t.Muted
                 render()
             end)
 
@@ -964,8 +1021,8 @@ function VavilonUI.CreateWindow(config)
             label.Size = UDim2.new(1, -70, 0, 18)
             label.BackgroundTransparency = 1
             label.Text = text
-            label.TextColor3 = theme().Text
-            label.Font = Enum.Font.GothamBold
+            label.TextColor3 = theme().Muted
+            label.Font = Enum.Font.Gotham
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
             label.Parent = row
@@ -1009,7 +1066,7 @@ function VavilonUI.CreateWindow(config)
                 if window.Destroyed then return end
                 valBox.TextColor3 = t.Accent
                 valBox.BackgroundColor3 = inputColor()
-                label.TextColor3 = t.Text
+                label.TextColor3 = t.Muted
                 fill.BackgroundColor3 = t.Accent
             end)
 
@@ -1081,8 +1138,8 @@ function VavilonUI.CreateWindow(config)
             label.Size = UDim2.new(1, -170, 1, 0)
             label.BackgroundTransparency = 1
             label.Text = text
-            label.TextColor3 = theme().Text
-            label.Font = Enum.Font.GothamBold
+            label.TextColor3 = theme().Muted
+            label.Font = Enum.Font.Gotham
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
             label.Parent = row
@@ -1171,7 +1228,7 @@ function VavilonUI.CreateWindow(config)
 
             addThemeHook(function(t)
                 if window.Destroyed then return end
-                label.TextColor3 = t.Text
+                label.TextColor3 = t.Muted
                 main.TextColor3 = t.Text
                 main.BackgroundColor3 = open and t.Accent or inputColor()
                 scroll.BackgroundColor3 = t.Panel
@@ -1198,8 +1255,8 @@ function VavilonUI.CreateWindow(config)
             label.Size = UDim2.new(1, -104, 1, 0)
             label.BackgroundTransparency = 1
             label.Text = text
-            label.TextColor3 = theme().Text
-            label.Font = Enum.Font.GothamBold
+            label.TextColor3 = theme().Muted
+            label.Font = Enum.Font.Gotham
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
             label.Parent = row
@@ -1247,7 +1304,7 @@ function VavilonUI.CreateWindow(config)
 
             addThemeHook(function(t)
                 if window.Destroyed then return end
-                label.TextColor3 = t.Text
+                label.TextColor3 = t.Muted
                 btn.TextColor3 = t.Text
                 btn.BackgroundColor3 = binding and t.Accent or inputColor()
             end)
@@ -1326,8 +1383,8 @@ function VavilonUI.CreateWindow(config)
             label.Size = UDim2.new(0.45, 0, 1, 0)
             label.BackgroundTransparency = 1
             label.Text = text
-            label.TextColor3 = theme().Text
-            label.Font = Enum.Font.GothamBold
+            label.TextColor3 = theme().Muted
+            label.Font = Enum.Font.Gotham
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
             label.Parent = row
@@ -1359,7 +1416,7 @@ function VavilonUI.CreateWindow(config)
 
             addThemeHook(function(t)
                 if window.Destroyed then return end
-                label.TextColor3 = t.Text
+                label.TextColor3 = t.Muted
                 box.TextColor3 = t.Text
                 box.PlaceholderColor3 = t.Text
                 box.BackgroundColor3 = inputColor()
@@ -1383,8 +1440,8 @@ function VavilonUI.CreateWindow(config)
             label.Size = UDim2.new(0.45, 0, 1, 0)
             label.BackgroundTransparency = 1
             label.Text = text
-            label.TextColor3 = theme().Text
-            label.Font = Enum.Font.GothamBold
+            label.TextColor3 = theme().Muted
+            label.Font = Enum.Font.Gotham
             label.TextSize = 13
             label.TextXAlignment = Enum.TextXAlignment.Left
             label.Parent = row
@@ -1455,7 +1512,7 @@ function VavilonUI.CreateWindow(config)
 
             addThemeHook(function(t)
                 if window.Destroyed then return end
-                label.TextColor3 = t.Text
+                label.TextColor3 = t.Muted
                 box.TextColor3 = t.Text
                 box.BackgroundColor3 = inputColor()
                 swatchStroke.Color = t.TextStroke
@@ -1777,7 +1834,7 @@ local My = {
     FeatureEnabled = false,   -- включена ли функция (тоггл)
     FeatureValue = 50,        -- число (слайдер)
     FeatureKey = "G",         -- клавиша (кейбинд)
-    FeatureMode = "Режим 1",  -- вариант (дропдаун)
+    FeatureMode = "Mode 1",  -- вариант (дропдаун)
 }
 
 -- ------------------------------------------------------------
@@ -1795,10 +1852,10 @@ local win = VavilonUI.CreateWindow({
 -- ------------------------------------------------------------
 local main = win:AddTab("Main")
 
-main:AddSection("Мои настройки")
+main:AddSection("My Settings")
 
 -- ТОГГЛ (вкл/выкл) --------------------------------------------
-main:AddToggle("Заготовка: включить", My.FeatureEnabled, function(v)
+main:AddToggle("Sample: enable", My.FeatureEnabled, function(v)
     My.FeatureEnabled = v
     if v then
         -- >>> ВСТАВЬ СЮДА: код ВКЛЮЧЕНИЯ функции <<<
@@ -1808,24 +1865,24 @@ main:AddToggle("Заготовка: включить", My.FeatureEnabled, functi
 end)
 
 -- СЛАЙДЕР (число) ----------------------------------------------
-main:AddSlider("Заготовка: значение", 16, 100, 1, My.FeatureValue, function(v)
+main:AddSlider("Sample: value", 16, 100, 1, My.FeatureValue, function(v)
     My.FeatureValue = v
     -- >>> ВСТАВЬ СЮДА: реакция на изменение значения <<<
 end)
 
 -- КЕЙБИНД (клавиша активации) ----------------------------------
-main:AddKeybind("Заготовка: клавиша", My.FeatureKey, function(key)
+main:AddKeybind("Sample: keybind", My.FeatureKey, function(key)
     My.FeatureKey = key
 end)
 
 -- ДРОПДАУН (выбор варианта) ------------------------------------
-main:AddDropdown("Заготовка: режим", { "Режим 1", "Режим 2", "Режим 3" }, My.FeatureMode, function(v)
+main:AddDropdown("Sample: mode", { "Mode 1", "Mode 2", "Mode 3" }, My.FeatureMode, function(v)
     My.FeatureMode = v
     -- >>> ВСТАВЬ СЮДА: реакцию на смену режима <<<
 end)
 
 -- КНОПКА (разовое действие) ------------------------------------
-main:AddButton("Заготовка: кнопка", function()
+main:AddButton("Sample: button", function()
     -- >>> ВСТАВЬ СЮДА: действие по нажатию кнопки <<<
 end)
 
@@ -1873,9 +1930,9 @@ local function applyFog()
     if atmosphere then atmosphere.Color = currentFogColor end
 end
 
-atmTab:AddSection("Туман")
+atmTab:AddSection("Fog")
 
-atmTab:AddColor("Цвет тумана", "#C2C2C2", function(hex)
+atmTab:AddColor("Fog Color", "#C2C2C2", function(hex)
     currentFogColor = Color3.fromRGB(
         tonumber(hex:sub(2, 3), 16),
         tonumber(hex:sub(4, 5), 16),
@@ -1884,12 +1941,12 @@ atmTab:AddColor("Цвет тумана", "#C2C2C2", function(hex)
     applyFog()
 end)
 
-atmTab:AddSlider("Интенсивность тумана", 0, 2000, 1, DAHOOD_FOG.FogEnd, function(v)
+atmTab:AddSlider("Fog Intensity", 0, 2000, 1, DAHOOD_FOG.FogEnd, function(v)
     Lighting.FogEnd = v
     Lighting.FogStart = math.round(v * 0.1)
 end)
 
-atmTab:AddButton("Сбросить туман (дефолт)", function()
+atmTab:AddButton("Reset Fog (default)", function()
     currentFogColor = DAHOOD_FOG.FogColor
     Lighting.FogStart = DAHOOD_FOG.FogStart
     Lighting.FogEnd = DAHOOD_FOG.FogEnd
@@ -1900,7 +1957,7 @@ atmTab:AddButton("Сбросить туман (дефолт)", function()
     end
 end)
 
-atmTab:AddSection("Время суток")
+atmTab:AddSection("Time of Day")
 
 local timeLock = false
 local timeTarget = 12
@@ -1915,13 +1972,13 @@ local function applyTimeAttribute()
     end)
 end
 
-atmTab:AddSlider("Время (часы)", 0, 24, 0.1, 12, function(v)
+atmTab:AddSlider("Time (hours)", 0, 24, 0.1, 12, function(v)
     timeTarget = v
     Lighting.ClockTime = v
     if timeLock then applyTimeAttribute() end
 end)
 
-atmTab:AddToggle("Зафиксировать время", false, function(v)
+atmTab:AddToggle("Lock Time", false, function(v)
     timeLock = v
     applyTimeAttribute()
 end, "atm:timelock").OnSet = function(v)
@@ -1946,19 +2003,19 @@ local fpsCap = 60
 local frames, elapsed = 0, 0
 local fpsLabel = fpsTab:AddLabel("FPS: --", 24)
 
-fpsTab:AddToggle("Показывать FPS", true, function(v)
+fpsTab:AddToggle("Show FPS", true, function(v)
     fpsShow = v
     if not v then fpsLabel.SetText("") end
 end)
 
-fpsTab:AddToggle("Разблокировать FPS", false, function(v)
+fpsTab:AddToggle("Unlock FPS", false, function(v)
     fpsUnlock = v
     if setfpscap then
         setfpscap(v and fpsCap or 60)
     end
 end)
 
-fpsTab:AddSlider("Лимит FPS", 1, 1000, 1, fpsCap, function(v)
+fpsTab:AddSlider("FPS Cap", 1, 1000, 1, fpsCap, function(v)
     fpsCap = v
     if fpsUnlock and setfpscap then
         setfpscap(v)
@@ -2009,7 +2066,7 @@ local GUN_SKINS = {
 }
 
 local SHOOT_SOUND_PRESETS = {
-    ["Из игры (по скину)"] = "",
+    ["From game (skin sound)"] = "",
     ["Ping"] = "rbxasset://sounds/electronicpingshort.wav",
     ["Snap"] = "rbxasset://sounds/snap.mp3",
     ["Bass"] = "rbxasset://sounds/bass.mp3",
@@ -2019,7 +2076,7 @@ local SHOOT_SOUND_PRESETS = {
     ["Bubble Pop"] = "132948338000932",
     ["Bubble"] = "7322736504",
     ["Cartoon Pop"] = "2375539277",
-    ["Свой ID"] = "",
+    ["Custom ID"] = "",
 }
 
 local HIT_SOUND_PRESETS = {
@@ -2029,7 +2086,7 @@ local HIT_SOUND_PRESETS = {
     ["Snap"] = "rbxasset://sounds/snap.mp3",
     ["Splash"] = "rbxasset://sounds/impact_water.mp3",
     ["Swoosh"] = "rbxasset://sounds/swoosh.wav",
-    ["Свой ID"] = "",
+    ["Custom ID"] = "",
 }
 
 local KNIFE_ANIMS = {
@@ -2067,7 +2124,7 @@ local SkinState = {
     Selection = {},
     CustomSoundEnabled = false,
     CustomSoundId = "",
-    CustomPreset = "Из игры (по скину)",
+    CustomPreset = "From game (skin sound)",
     HitSoundEnabled = false,
     HitPreset = "Bubble Pop Hitsound",
     HitCustomId = "",
@@ -2388,10 +2445,10 @@ local function applyKnifeSkin(tool, skinName)
                 end
             end
             if #candidates > 0 then
-                hint = " Похожие: " .. table.concat(candidates, ", ", 1, math.min(#candidates, 5))
+                hint = " Similar: " .. table.concat(candidates, ", ", 1, math.min(#candidates, 5))
             end
         end
-        setStatus("НОЖ: нет модели \"" .. skinName .. "\" в SkinModules/Knives." .. hint)
+        setStatus("KNIFE: no model \"" .. skinName .. "\" in SkinModules/Knives." .. hint)
         return
     end
 
@@ -2437,7 +2494,7 @@ local function applyKnifeSkin(tool, skinName)
     else
         local defaultPart = findDefaultPart(tool)
         if not defaultPart then
-            setStatus(tool.Name .. ": нет части Default — жми Debug")
+            setStatus(tool.Name .. ": no Default part - run Debug")
             return
         end
         local template = findTemplatePart(source)
@@ -2469,14 +2526,14 @@ local function applyKnifeSkin(tool, skinName)
         end
         if ok then
             st.hidden = hideToolParts(tool, clone)
-            setStatus("НОЖ: " .. skinName .. " применён")
+            setStatus("KNIFE: " .. skinName .. " applied")
         else
             clone:Destroy()
             if copyAppearance(template, defaultPart) then
-                setStatus("НОЖ: " .. skinName .. " применён (текстура)")
+                setStatus("KNIFE: " .. skinName .. " applied (texture)")
             else
                 warn("[Vavilon Skins] не удалось применить скин ножа: " .. skinName)
-                setStatus("НОЖ: не удалось применить \"" .. skinName .. "\"")
+                setStatus("KNIFE: failed to apply \"" .. skinName .. "\"")
             end
         end
     end
@@ -2579,11 +2636,11 @@ end
 
 local function customShootOverrideId(tool)
     if not SkinState.CustomSoundEnabled then return nil end
-    if SkinState.CustomPreset == "Свой ID" then
+    if SkinState.CustomPreset == "Custom ID" then
         if SkinState.CustomSoundId ~= "" then return toSoundId(SkinState.CustomSoundId) end
         return nil
     end
-    if SkinState.CustomPreset == "Из игры (по скину)" then return nil end
+    if SkinState.CustomPreset == "From game (skin sound)" then return nil end
     local preset = SHOOT_SOUND_PRESETS[SkinState.CustomPreset]
     if preset and preset ~= "" then return toSoundId(preset) end
     return nil
@@ -2601,7 +2658,7 @@ local function wantedShootId(tool)
 end
 
 local function resolveHitSoundId()
-    if SkinState.HitPreset == "Свой ID" then
+    if SkinState.HitPreset == "Custom ID" then
         if SkinState.HitCustomId ~= "" then return toSoundId(SkinState.HitCustomId) end
         return nil
     end
@@ -2715,9 +2772,9 @@ local function applyGunSkin(tool, skinName)
             table.insert(st.clones, clone)
             table.insert(st.welds, weld)
             st.hidden = hideToolParts(tool, clone)
-            setStatus(tool.Name .. ": скин " .. skinName .. " применён")
+            setStatus(tool.Name .. ": skin " .. skinName .. " applied")
         elseif source and copyAppearance(source, findDefaultPart(tool)) then
-            setStatus(tool.Name .. ": скин " .. skinName .. " применён (текстура)")
+            setStatus(tool.Name .. ": skin " .. skinName .. " applied (texture)")
         else
             warn("[Vavilon Skins] меш скина не найден: " .. tool.Name .. " / " .. skinName)
             local hint = ""
@@ -2730,10 +2787,10 @@ local function applyGunSkin(tool, skinName)
                     end
                 end
                 if #candidates > 0 then
-                    hint = " Похожие: " .. table.concat(candidates, ", ", 1, math.min(#candidates, 4))
+                    hint = " Similar: " .. table.concat(candidates, ", ", 1, math.min(#candidates, 4))
                 end
             end
-            setStatus(tool.Name .. ": нет меша \"" .. skinName .. "\"." .. hint)
+            setStatus(tool.Name .. ": no mesh \"" .. skinName .. "\"." .. hint)
         end
     else
         setStatus(tool.Name .. ": Default")
@@ -2787,7 +2844,7 @@ local function applyToolSkins(tool)
     local sig = tool.Name .. ":" .. skin
     if tool:GetAttribute("_vavilonSkinSig") == sig then return end
     tool:SetAttribute("_vavilonSkinSig", sig)
-    setStatus(tool.Name .. ": применяю " .. skin)
+    setStatus(tool.Name .. ": applying " .. skin)
     if tool.Name == "[Knife]" or norm(tool.Name) == "knife" then
         applyKnifeSkin(tool, skin)
     else
@@ -2848,7 +2905,7 @@ local function setSkinFor(key, value)
     if equipped then
         rescanSkins()
     else
-        setStatus("\"" .. value .. "\" сохранён — возьми оружие в руку, чтобы увидеть")
+        setStatus("\"" .. value .. "\" saved - equip the tool to see it")
     end
 end
 
@@ -2941,19 +2998,19 @@ end
 
 local skinTab = win:AddTab("Skins")
 
-skinTab:AddSection("Скинчейнджер (визуал, только для тебя)")
+skinTab:AddSection("Skin Changer (visual, client-side)")
 
-skinTab:AddToggle("Включить скинчейнджер", SkinState.Enabled, setSkinsEnabled, "skins:enabled").OnSet = setSkinsEnabled
+skinTab:AddToggle("Enable Skin Changer", SkinState.Enabled, setSkinsEnabled, "skins:enabled").OnSet = setSkinsEnabled
 
-skinStatusLabel = skinTab:AddLabel("Статус: ожидание...", 16)
+skinStatusLabel = skinTab:AddLabel("Status: waiting...", 16)
 
-skinTab:AddToggle("Анимации особых ножей", SkinState.PlayAnims, function(v)
+skinTab:AddToggle("Special Knife Animations", SkinState.PlayAnims, function(v)
     SkinState.PlayAnims = v
 end, "skins:playanims").OnSet = function(v)
     SkinState.PlayAnims = v
 end
 
-skinTab:AddDropdown("Нож", KNIFE_SKINS, "Default", function(v)
+skinTab:AddDropdown("Knife", KNIFE_SKINS, "Default", function(v)
     setSkinFor("[Knife]", v)
 end, "skin:[Knife]").OnSet = function(v)
     setSkinFor("[Knife]", v)
@@ -2970,8 +3027,8 @@ end
 
 local soundTab = win:AddTab("Sound")
 
-soundTab:AddSection("Звук выстрела")
-soundTab:AddSection("Кастомный звук выстрела")
+soundTab:AddSection("Shoot Sound")
+soundTab:AddSection("Custom Shoot Sound")
 
 local presetNames = {}
 for name in pairs(SHOOT_SOUND_PRESETS) do
@@ -2979,17 +3036,17 @@ for name in pairs(SHOOT_SOUND_PRESETS) do
 end
 table.sort(presetNames)
 
-soundTab:AddToggle("Свой звук выстрела", SkinState.CustomSoundEnabled, setCustomSoundEnabled, "skins:custom_sound_enabled").OnSet = setCustomSoundEnabled
+soundTab:AddToggle("Use Custom Shoot Sound", SkinState.CustomSoundEnabled, setCustomSoundEnabled, "skins:custom_sound_enabled").OnSet = setCustomSoundEnabled
 
-soundTab:AddDropdown("Звук выстрела", presetNames, SkinState.CustomPreset, function(v)
+soundTab:AddDropdown("Sound", presetNames, SkinState.CustomPreset, function(v)
     setCustomPreset(v)
 end, "skins:sound_preset").OnSet = setCustomPreset
 
-soundTab:AddInput("Свой ID звука (для пункта \"Свой ID\")", "вставь id звука", "", setCustomSoundId, "skins:custom_sound_id").OnSet = setCustomSoundId
+soundTab:AddInput("Custom Sound ID (for Custom ID)", "paste sound id", "", setCustomSoundId, "skins:custom_sound_id").OnSet = setCustomSoundId
 
-soundTab:AddSection("Звук попадания (хитсаунд)")
+soundTab:AddSection("Hit Sound")
 
-soundTab:AddToggle("Свой звук попадания", SkinState.HitSoundEnabled, function(v)
+soundTab:AddToggle("Use Custom Hit Sound", SkinState.HitSoundEnabled, function(v)
     SkinState.HitSoundEnabled = v
 end, "skins:hitsound_enabled").OnSet = function(v)
     SkinState.HitSoundEnabled = v
@@ -3001,22 +3058,22 @@ for name in pairs(HIT_SOUND_PRESETS) do
 end
 table.sort(hitPresetNames)
 
-soundTab:AddDropdown("Звук попадания", hitPresetNames, SkinState.HitPreset, function(v)
+soundTab:AddDropdown("Sound", hitPresetNames, SkinState.HitPreset, function(v)
     SkinState.HitPreset = v
 end, "skins:hitsound_preset").OnSet = function(v)
     SkinState.HitPreset = v
 end
 
-soundTab:AddInput("Свой ID хитсаунда (для пункта \"Свой ID\")", "вставь id звука", "", function(v)
+soundTab:AddInput("Custom Hit ID (for Custom ID)", "paste sound id", "", function(v)
     SkinState.HitCustomId = tostring(v or "")
 end, "skins:hitsound_custom_id").OnSet = function(v)
     SkinState.HitCustomId = tostring(v or "")
 end
 
-soundTab:AddButton("Прослушать звук попадания", function()
+soundTab:AddButton("Preview Hit Sound", function()
     local id = resolveHitSoundId()
     if not id then
-        setStatus("Выбери звук попадания или вставь свой ID")
+        setStatus("Pick a hit sound or paste your own ID")
         return
     end
     local s = Instance.new("Sound")
@@ -3025,13 +3082,13 @@ soundTab:AddButton("Прослушать звук попадания", function(
     s:Play()
     s.Ended:Connect(function() s:Destroy() end)
     task.delay(5, function() if s.Parent then s:Destroy() end end)
-    setStatus("Играю " .. id .. " — если тишина, этот id не грузится, выбери другой")
+    setStatus("Playing " .. id .. " - if silent, this id does not load, pick another")
 end)
 
 
-skinTab:AddSection("Если скин не применился")
+skinTab:AddSection("If a skin did not apply")
 
-skinTab:AddButton("Переприменить скины", function()
+skinTab:AddButton("Reapply Skins", function()
     local character = LocalPlayer.Character
     if character then
         for _, tool in ipairs(character:GetChildren()) do
@@ -3043,19 +3100,19 @@ skinTab:AddButton("Переприменить скины", function()
     rescanSkins()
 end)
 
-skinTab:AddButton("Debug — вывести инфу в консоль (F9)", function()
+skinTab:AddButton("Debug - dump info to console (F9)", function()
     dumpDebug()
 end)
 
-skinTab:AddButton("Прослушать выбранный звук", function()
+skinTab:AddButton("Preview Selected Sound", function()
     local id
-    if SkinState.CustomPreset == "Свой ID" then
+    if SkinState.CustomPreset == "Custom ID" then
         if SkinState.CustomSoundId ~= "" then id = toSoundId(SkinState.CustomSoundId) end
     elseif SHOOT_SOUND_PRESETS[SkinState.CustomPreset] and SHOOT_SOUND_PRESETS[SkinState.CustomPreset] ~= "" then
         id = toSoundId(SHOOT_SOUND_PRESETS[SkinState.CustomPreset])
     end
     if not id then
-        setStatus("Сначала выбери звук в дропдауне или вставь свой ID")
+        setStatus("First pick a sound in the dropdown or paste your own ID")
         return
     end
     local s = Instance.new("Sound")
@@ -3064,7 +3121,7 @@ skinTab:AddButton("Прослушать выбранный звук", function()
     s:Play()
     s.Ended:Connect(function() s:Destroy() end)
     task.delay(5, function() if s.Parent then s:Destroy() end end)
-    setStatus("Играю " .. id .. " — если тишина, этот id не грузится, выбери другой")
+    setStatus("Playing " .. id .. " - if silent, this id does not load, pick another")
 end)
 
 
@@ -3209,21 +3266,21 @@ end
 
 local avatarTab = win:AddTab("Avatar")
 
-avatarTab:AddSection("Аватар (визуал, только у тебя)")
+avatarTab:AddSection("Avatar (visual, client-side)")
 
-avatarTab:AddToggle("Headless (убрать голову)", AvatarState.Headless, function(v)
+avatarTab:AddToggle("Headless", AvatarState.Headless, function(v)
     setAvatarOption("Headless", v)
 end, "avatar:headless").OnSet = function(v)
     setAvatarOption("Headless", v)
 end
 
-avatarTab:AddToggle("Korblox (убрать левую ногу)", AvatarState.Korblox, function(v)
+avatarTab:AddToggle("Korblox", AvatarState.Korblox, function(v)
     setAvatarOption("Korblox", v)
 end, "avatar:korblox").OnSet = function(v)
     setAvatarOption("Korblox", v)
 end
 
-avatarTab:AddToggle("Убрать все аксессуары", AvatarState.NoAccessories, function(v)
+avatarTab:AddToggle("Hide All Accessories", AvatarState.NoAccessories, function(v)
     setAvatarOption("NoAccessories", v)
 end, "avatar:noaccessories").OnSet = function(v)
     setAvatarOption("NoAccessories", v)
@@ -3462,21 +3519,21 @@ end)
 
 local crossTab = win:AddTab("Crosshair")
 
-crossTab:AddSection("Кастомный прицел (только визуал)")
+crossTab:AddSection("Custom Crosshair (visual)")
 
-crossTab:AddToggle("Включить кастомный прицел", CrosshairState.Enabled, function(v)
+crossTab:AddToggle("Enable Custom Crosshair", CrosshairState.Enabled, function(v)
     setCrosshairEnabled(v)
 end, "crosshair:enabled").OnSet = function(v)
     setCrosshairEnabled(v)
 end
 
-crossTab:AddToggle("Убрать прицел Da Hood", CrosshairState.HideDefault, function(v)
+crossTab:AddToggle("Hide Da Hood Crosshair", CrosshairState.HideDefault, function(v)
     setHideDefaultCrosshair(v)
 end, "crosshair:hide_default").OnSet = function(v)
     setHideDefaultCrosshair(v)
 end
 
-crossTab:AddColor("Цвет прицела", CrosshairState.Color, function(hex)
+crossTab:AddColor("Crosshair Color", CrosshairState.Color, function(hex)
     CrosshairState.Color = hex
     applyCrosshairLook()
 end, "crosshair:color").OnSet = function(hex)
@@ -3484,7 +3541,7 @@ end, "crosshair:color").OnSet = function(hex)
     applyCrosshairLook()
 end
 
-crossTab:AddSlider("Размер линий", 1, 40, 1, CrosshairState.Size, function(v)
+crossTab:AddSlider("Line Size", 1, 40, 1, CrosshairState.Size, function(v)
     CrosshairState.Size = v
     applyCrosshairLook()
 end, "crosshair:size").OnSet = function(v)
@@ -3492,7 +3549,7 @@ end, "crosshair:size").OnSet = function(v)
     applyCrosshairLook()
 end
 
-crossTab:AddSlider("Отступ от центра", 0, 30, 1, CrosshairState.Gap, function(v)
+crossTab:AddSlider("Center Gap", 0, 30, 1, CrosshairState.Gap, function(v)
     CrosshairState.Gap = v
     applyCrosshairLook()
 end, "crosshair:gap").OnSet = function(v)
@@ -3500,7 +3557,7 @@ end, "crosshair:gap").OnSet = function(v)
     applyCrosshairLook()
 end
 
-crossTab:AddSlider("Толщина", 1, 10, 1, CrosshairState.Thickness, function(v)
+crossTab:AddSlider("Thickness", 1, 10, 1, CrosshairState.Thickness, function(v)
     CrosshairState.Thickness = v
     applyCrosshairLook()
 end, "crosshair:thickness").OnSet = function(v)
@@ -3508,7 +3565,7 @@ end, "crosshair:thickness").OnSet = function(v)
     applyCrosshairLook()
 end
 
-crossTab:AddToggle("Точка в центре", CrosshairState.Dot, function(v)
+crossTab:AddToggle("Center Dot", CrosshairState.Dot, function(v)
     CrosshairState.Dot = v
     applyCrosshairLook()
 end, "crosshair:dot").OnSet = function(v)
@@ -3516,7 +3573,7 @@ end, "crosshair:dot").OnSet = function(v)
     applyCrosshairLook()
 end
 
-crossTab:AddInput("Картинка прицела по ID (необязательно)", "id картинки, оставь пустым чтобы убрать", "", function(v)
+crossTab:AddInput("Crosshair Image ID (optional)", "image id, leave empty to remove", "", function(v)
     CrosshairState.ImageId = tostring(v or "")
     applyCrosshairLook()
 end, "crosshair:image").OnSet = function(v)
@@ -3538,7 +3595,7 @@ local function setExtraCrosshairNames(v)
     end
 end
 
-crossTab:AddInput("Скрыть по имени (через запятую)", "например: Aim, Hud", "", function(v)
+crossTab:AddInput("Hide by name (comma separated)", "e.g.: Aim, Hud", "", function(v)
     setExtraCrosshairNames(v)
 end, "crosshair:extra_names").OnSet = function(v)
     setExtraCrosshairNames(v)
@@ -3549,14 +3606,14 @@ end
 -- 6) ВКЛАДКА THEME (15 тем) — готово, менять не нужно
 -- ------------------------------------------------------------
 local themeTab = win:AddTab("Theme")
-themeTab:AddSection("Выбери тему")
+themeTab:AddSection("Choose a Theme")
 for _, name in ipairs(VavilonUI:GetThemeList()) do
     themeTab:AddButton(name, function()
         VavilonUI.SetTheme(name)
     end)
 end
 
-themeTab:AddSection("Свои цвета шрифтов")
+themeTab:AddSection("Custom Colors")
 
 local function themeHexToColor(hex)
     local clean = tostring(hex or ""):gsub("#", "")
@@ -3585,13 +3642,13 @@ local function applyStrokeOverride(hex)
     VavilonUI.SetTheme(VavilonUI.CurrentTheme)
 end
 
-themeTab:AddColor("Цвет текста", "#FFFFFF", applyTextOverride, "theme:text_color").OnSet = applyTextOverride
+themeTab:AddColor("Text Color", "#FFFFFF", applyTextOverride, "theme:text_color").OnSet = applyTextOverride
 
-themeTab:AddColor("Цвет акцентов", "#FFFFFF", applyAccentOverride, "theme:accent_color").OnSet = applyAccentOverride
+themeTab:AddColor("Accent Color", "#FFFFFF", applyAccentOverride, "theme:accent_color").OnSet = applyAccentOverride
 
-themeTab:AddColor("Цвет обводки", "#D4AF37", applyStrokeOverride, "theme:stroke_color").OnSet = applyStrokeOverride
+themeTab:AddColor("Stroke Color", "#D4AF37", applyStrokeOverride, "theme:stroke_color").OnSet = applyStrokeOverride
 
-themeTab:AddButton("Сбросить свои цвета", function()
+themeTab:AddButton("Reset Custom Colors", function()
     VavilonUI.TextOverride = nil
     VavilonUI.AccentOverride = nil
     VavilonUI.StrokeOverride = nil
