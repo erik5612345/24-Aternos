@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.5.2",
+    Version = "1.5.3",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -305,7 +305,7 @@ function VavilonUI.CreateWindow(config)
     title.Size = UDim2.new(1, -110, 1, 0)
     title.Position = UDim2.new(0, 16, 0, 0)
     title.BackgroundTransparency = 1
-    title.Text = window.Title
+    title.Text = window.Title .. "  v" .. tostring(VavilonUI.Version)
     title.TextColor3 = theme().Text
     title.Font = Enum.Font.FredokaOne
     title.TextSize = 22
