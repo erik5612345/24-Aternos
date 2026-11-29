@@ -1198,35 +1198,45 @@ function VavilonUI.CreateWindow(config)
                 if callback and not silent then callback(item) end
             end
 
-            for i, item in ipairs(items) do
-                local btn = Instance.new("TextButton")
-                btn.Size = UDim2.new(1, -4, 0, 24)
-                btn.Position = UDim2.new(0, 2, 0, (i - 1) * 26 + 1)
-                btn.BackgroundColor3 = theme().Panel
-                btn.BackgroundTransparency = 1
-                btn.Text = "  " .. tostring(item)
-                btn.TextColor3 = theme().Text
-                btn.Font = Enum.Font.Gotham
-                btn.TextSize = 12
-                btn.TextXAlignment = Enum.TextXAlignment.Left
-                btn.ZIndex = 21
-                btn.AutoButtonColor = false
-                btn.Parent = scroll
-                corner(btn, 4)
-                table.insert(optionButtons, btn)
-
-                btn.MouseEnter:Connect(function()
-                    btn.BackgroundTransparency = 0.25
-                    playHover()
-                end)
-                btn.MouseLeave:Connect(function()
+            local function fillItems(newItems)
+                items = newItems or items
+                for _, oldBtn in ipairs(optionButtons) do
+                    oldBtn:Destroy()
+                end
+                optionButtons = {}
+                scroll.Size = UDim2.new(0, 158, 0, math.min(#items * 26, 120))
+                scroll.CanvasSize = UDim2.new(0, 0, 0, #items * 26)
+                for i, item in ipairs(items) do
+                    local btn = Instance.new("TextButton")
+                    btn.Size = UDim2.new(1, -4, 0, 24)
+                    btn.Position = UDim2.new(0, 2, 0, (i - 1) * 26 + 1)
+                    btn.BackgroundColor3 = theme().Panel
                     btn.BackgroundTransparency = 1
-                end)
-                btn.MouseButton1Click:Connect(function()
-                    playClick()
-                    select(item)
-                end)
+                    btn.Text = "  " .. tostring(item)
+                    btn.TextColor3 = theme().Text
+                    btn.Font = Enum.Font.Gotham
+                    btn.TextSize = 12
+                    btn.TextXAlignment = Enum.TextXAlignment.Left
+                    btn.ZIndex = 21
+                    btn.AutoButtonColor = false
+                    btn.Parent = scroll
+                    corner(btn, 4)
+                    table.insert(optionButtons, btn)
+
+                    btn.MouseEnter:Connect(function()
+                        btn.BackgroundTransparency = 0.25
+                        playHover()
+                    end)
+                    btn.MouseLeave:Connect(function()
+                        btn.BackgroundTransparency = 1
+                    end)
+                    btn.MouseButton1Click:Connect(function()
+                        playClick()
+                        select(item)
+                    end)
+                end
             end
+            fillItems(items)
 
             main.MouseButton1Click:Connect(function()
                 playClick()
@@ -1244,6 +1254,8 @@ function VavilonUI.CreateWindow(config)
                     btn.TextColor3 = t.Text
                 end
             end)
+
+            element.SetItems = fillItems
 
             return registerElement(element, configKey or text,
                 function() return element.Value end,
@@ -2060,6 +2072,21 @@ local KNIFE_SKINS = {
     "Red Dagger", "Portal", "Emerald Butterfly", "Boy", "Girl", "Dragon",
     "Void", "Wild West", "Iced Out", "Reptile", "Emerald", "Ribbon",
 }
+
+-- the real, full list comes from SkinModules/Knives
+if knivesFolder then
+    local dynamic = { "Default" }
+    local seen = { ["Default"] = true }
+    for _, child in ipairs(knivesFolder:GetChildren()) do
+        if not seen[child.Name] then
+            seen[child.Name] = true
+            table.insert(dynamic, child.Name)
+        end
+    end
+    if #dynamic > 1 then
+        KNIFE_SKINS = dynamic
+    end
+end
 
 local GUN_NAMES = {
     "Double-Barrel SG", "Revolver", "TacticalShotgun", "Shotgun",
@@ -3073,11 +3100,43 @@ end, "skins:playanims").OnSet = function(v)
     SkinState.PlayAnims = v
 end
 
-skinTab:AddDropdown("Knife", KNIFE_SKINS, "Default", function(v)
+local knifeDropdown = skinTab:AddDropdown("Knife", KNIFE_SKINS, "Default", function(v)
     setSkinFor("[Knife]", v)
-end, "skin:[Knife]").OnSet = function(v)
+end, "skin:[Knife]")
+knifeDropdown.OnSet = function(v)
     setSkinFor("[Knife]", v)
 end
+
+-- if SkinModules appeared later than the script, pick it up and refresh the list
+task.spawn(function()
+    for _ = 1, 30 do
+        task.wait(2)
+        if not skinModules then
+            local mods = ReplicatedStorage:FindFirstChild("SkinModules")
+            if mods then
+                skinModules = mods
+                knivesFolder = mods:FindFirstChild("Knives")
+                meshesFolder = mods:FindFirstChild("Meshes")
+                skinAssets = ReplicatedStorage:FindFirstChild("SkinAssets")
+            end
+        end
+        if knivesFolder and #knivesFolder:GetChildren() > 0 then
+            local dynamic = { "Default" }
+            local seen = { ["Default"] = true }
+            for _, child in ipairs(knivesFolder:GetChildren()) do
+                if not seen[child.Name] then
+                    seen[child.Name] = true
+                    table.insert(dynamic, child.Name)
+                end
+            end
+            if #dynamic > #KNIFE_SKINS then
+                KNIFE_SKINS = dynamic
+                if knifeDropdown.SetItems then knifeDropdown.SetItems(dynamic) end
+            end
+            break
+        end
+    end
+end)
 
 skinTab:AddSection("Knife Grip Tuning")
 
