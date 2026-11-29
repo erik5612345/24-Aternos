@@ -3736,10 +3736,10 @@ end, "ui:sounds").OnSet = function(v)
     VavilonUI.SoundsEnabled = v
 end
 
-settingsTab:AddKeybind("UI Toggle Key", window.ToggleKey, function(v)
-    window.ToggleKey = v
+settingsTab:AddKeybind("UI Toggle Key", win.ToggleKey, function(v)
+    win.ToggleKey = v
 end, "ui:toggle_key").OnSet = function(v)
-    window.ToggleKey = v
+    win.ToggleKey = v
 end
 
 settingsTab:AddSection("Choose a Theme")
