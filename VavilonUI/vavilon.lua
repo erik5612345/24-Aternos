@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.6.7",
+    Version = "1.6.8",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2356,22 +2356,24 @@ local function findSkinAnim(skinName)
             end
         end
     end
-    if not node then return nil end
+    if not node then
+        local storage = skinAssets and skinAssets:FindFirstChild("SkinScriptsStorage")
+        if storage then
+            local n = norm(skinName)
+            for _, c in ipairs(storage:GetChildren()) do
+                if c:IsA("Folder") and norm(c.Name) == n then
+                    for _, d in ipairs(c:GetDescendants()) do
+                        if d:IsA("Animation") then return d.AnimationId end
+                    end
+                end
+            end
+        end
+        return nil
+    end
     if node:IsA("Animation") then return node.AnimationId end
     if node:IsA("StringValue") and node.Value ~= "" then return node.Value end
     for _, d in ipairs(node:GetDescendants()) do
         if d:IsA("Animation") then return d.AnimationId end
-    end
-    local storage = skinAssets and skinAssets:FindFirstChild("SkinScriptsStorage")
-    if storage then
-        local n = norm(skinName)
-        for _, c in ipairs(storage:GetChildren()) do
-            if c:IsA("Folder") and norm(c.Name) == n then
-                for _, d in ipairs(c:GetDescendants()) do
-                    if d:IsA("Animation") then return d.AnimationId end
-                end
-            end
-        end
     end
     return nil
 end
@@ -2676,22 +2678,28 @@ local function axisAlignRotation(source, defaultPart)
     local ok, rot = pcall(function()
         if not (source:IsA("BasePart") and defaultPart:IsA("BasePart")) then return nil end
         local axes = { Vector3.new(1, 0, 0), Vector3.new(0, 1, 0), Vector3.new(0, 0, 1) }
-        local function longAxis(size)
-            local best, bestV = 1, size.X
-            if size.Y > bestV then best, bestV = 2, size.Y end
-            if size.Z > bestV then best, bestV = 3, size.Z end
-            return best
+        local function rank(size)
+            local t = { { size.X, 1 }, { size.Y, 2 }, { size.Z, 3 } }
+            table.sort(t, function(a, b)
+                if a[1] ~= b[1] then return a[1] > b[1] end
+                return a[2] < b[2]
+            end)
+            return { t[1][2], t[2][2], t[3][2] }
         end
-        local sa, da = longAxis(source.Size), longAxis(defaultPart.Size)
-        if sa == da then return CFrame.new() end
-        local from, to = axes[sa], axes[da]
-        local dot = from:Dot(to)
-        if dot < -0.999 then
-            local perp = Vector3.new(1, 0, 0)
-            if math.abs(from.X) > 0.9 then perp = Vector3.new(0, 1, 0) end
-            return CFrame.fromAxisAngle(perp, math.pi)
+        local sr, dr = rank(source.Size), rank(defaultPart.Size)
+        local S = { axes[sr[1]], axes[sr[2]], axes[sr[3]] }
+        local D = { axes[dr[1]], axes[dr[2]], axes[dr[3]] }
+        local function det(c1, c2, c3)
+            return c1:Dot(c2:Cross(c3))
         end
-        return CFrame.fromAxisAngle(from:Cross(to).Unit, math.acos(math.clamp(dot, -1, 1)))
+        if det(D[1], D[2], D[3]) * det(S[1], S[2], S[3]) < 0 then
+            D[3] = -D[3]
+        end
+        local cols = {}
+        for j = 1, 3 do
+            cols[j] = S[1][j] * D[1] + S[2][j] * D[2] + S[3][j] * D[3]
+        end
+        return CFrame.fromMatrix(Vector3.new(), cols[1], cols[2], cols[3])
     end)
     if ok then return rot end
     return nil
@@ -2818,9 +2826,11 @@ local function applyKnifeSkin(tool, skinName)
         local rel = folderRelRotation(source) or CFrame.new()
         target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * rel * fine * userKnifeOffset(skinNorm)
     else
-        local rel = folderRelRotation(source) or axisAlignRotation(source, defaultPart) or CFrame.new()
+        local rel = axisAlignRotation(source, defaultPart) or folderRelRotation(source) or CFrame.new()
         target = defaultPart.CFrame * rel * fine * userKnifeOffset(skinNorm)
     end
+    st.rel = rel
+    st.target = target
     local ourHandle = tool:FindFirstChild("Handle")
     if source:IsA("Tool") and ourHandle and ourHandle:IsA("BasePart") then
         local srcGrip = source.Grip
@@ -3150,13 +3160,16 @@ local function applyGunSkin(tool, skinName)
             for _, s in ipairs(clone:GetDescendants()) do
                 if s:IsA("BaseScript") then s.Disabled = true end
             end
-            clone.CFrame = default.CFrame * (axisAlignRotation(source, default) or CFrame.new())
+            clone.CFrame = default.CFrame * (axisAlignRotation(source, default) or CFrame.new()) * offset
             local weld = Instance.new("Weld")
             weld.Part0 = clone
             weld.Part1 = default
-            weld.C0 = offset:Inverse()
+            weld.C0 = clone.CFrame:ToObjectSpace(default.CFrame)
+            weld.C1 = CFrame.new()
             weld.Name = "_skinclone"
             weld.Parent = clone
+            st.rel = axisAlignRotation(source, default)
+            st.target = clone.CFrame
             clone.Parent = default
             table.insert(st.clones, clone)
             table.insert(st.welds, weld)
@@ -3763,7 +3776,8 @@ skinTab:AddButton("Copy Skin Diagnostics", function()
                         for _ in pairs(st.hidden) do hiddenN = hiddenN + 1 end
                     end
                     add("toolState: skinNorm=" .. tostring(st.skinNorm)
-                        .. " clones=" .. #st.clones .. " welds=" .. #st.welds .. " hidden=" .. hiddenN)
+                        .. " clones=" .. #st.clones .. " welds=" .. #st.welds .. " hidden=" .. hiddenN
+                        .. " rel=" .. tostring(st.rel) .. " target=" .. tostring(st.target))
                     for _, cl in ipairs(st.clones) do
                         if cl and cl.Parent then
                             add("Clone: " .. cl.Name .. " class=" .. cl.ClassName
@@ -4052,7 +4066,8 @@ skinTab:AddButton("Copy FULL Diagnostics", function()
                 end
                 local st = toolState[tool]
                 if st then
-                    add("  toolState: skinNorm=" .. tostring(st.skinNorm) .. " clones=" .. #st.clones .. " welds=" .. #st.welds)
+                    add("  toolState: skinNorm=" .. tostring(st.skinNorm) .. " clones=" .. #st.clones .. " welds=" .. #st.welds
+                        .. " rel=" .. tostring(st.rel) .. " target=" .. tostring(st.target))
                 end
                 add("")
             end
