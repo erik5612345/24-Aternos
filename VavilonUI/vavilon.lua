@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.5.4",
+    Version = "1.5.5",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2465,6 +2465,28 @@ local function weldCloneToPart(st, clone, basePart)
     return false
 end
 
+local function findSkinDataDeep(root, skinName)
+    local variants = { [skinName] = true }
+    variants[skinName:gsub("-", " ")] = true
+    variants[skinName:gsub("-", "")] = true
+    local function scan(tbl, depth)
+        if depth > 3 or type(tbl) ~= "table" then return nil end
+        for k, v in pairs(tbl) do
+            if type(k) == "string" and variants[k] and type(v) == "table" then
+                return v
+            end
+        end
+        for _, v in pairs(tbl) do
+            if type(v) == "table" then
+                local found = scan(v, depth + 1)
+                if found then return found end
+            end
+        end
+        return nil
+    end
+    return scan(root, 1)
+end
+
 local function knifeSkinData(skinName)
     if not weaponSkinsModule then return nil end
     local entry = weaponSkinsModule["[Knife]"] or weaponSkinsModule["Knife"]
@@ -2472,6 +2494,9 @@ local function knifeSkinData(skinName)
     local data = entry[skinName]
         or entry[skinName:gsub("-", " ")]
         or entry[skinName:gsub("-", "")]
+    if type(data) ~= "table" then
+        data = findSkinDataDeep(weaponSkinsModule, skinName)
+    end
     if type(data) ~= "table" then return nil end
     return data
 end
@@ -2652,6 +2677,9 @@ local function gunSkinData(tool, skinName)
     local data = entry[skinName]
         or entry[skinName:gsub("-", " ")]
         or entry[skinName:gsub("-", "")]
+    if type(data) ~= "table" then
+        data = findSkinDataDeep(weaponSkinsModule, skinName)
+    end
     if type(data) ~= "table" then return nil end
     return data
 end
@@ -3342,6 +3370,35 @@ end)
 
 skinTab:AddButton("Debug - dump info to console (F9)", function()
     dumpDebug()
+end)
+
+skinTab:AddButton("Copy Skin Diagnostics", function()
+    local lines = {}
+    table.insert(lines, "Vavilon " .. tostring(VavilonUI.Version))
+    table.insert(lines, "module: " .. tostring(weaponSkinsModule ~= nil))
+    if weaponSkinsModule then
+        local keys = {}
+        for k, v in pairs(weaponSkinsModule) do
+            table.insert(keys, tostring(k) .. "(" .. type(v) .. ")")
+        end
+        table.insert(lines, "top keys: " .. table.concat(keys, " | ", 1, math.min(#keys, 30)))
+        local sel = SkinState.Selection["[Knife]"]
+        table.insert(lines, "knife selection: " .. tostring(sel))
+        if sel then
+            local data = knifeSkinData(sel)
+            if data then
+                for k, v in pairs(data) do
+                    table.insert(lines, tostring(k) .. " = " .. typeof(v) .. " " .. tostring(v))
+                end
+            else
+                table.insert(lines, "no data found for selected skin")
+            end
+        end
+    end
+    local text = table.concat(lines, "\n")
+    if setclipboard then setclipboard(text) end
+    print(text)
+    setStatus("Diagnostics copied - paste it in chat")
 end)
 
 skinTab:AddButton("Preview Selected Sound", function()
