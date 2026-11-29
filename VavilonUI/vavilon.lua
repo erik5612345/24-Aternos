@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.5.8",
+    Version = "1.5.9",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -3425,27 +3425,133 @@ end)
 
 skinTab:AddButton("Copy Skin Diagnostics", function()
     local lines = {}
-    table.insert(lines, "Vavilon " .. tostring(VavilonUI.Version))
-    table.insert(lines, "module: " .. tostring(weaponSkinsModule ~= nil))
+    local function add(s) lines[#lines + 1] = tostring(s) end
+    local function cfOf(inst)
+        if inst == nil then return "nil" end
+        local ok, cf = pcall(function()
+            if inst:IsA("BasePart") then return inst.CFrame end
+            return inst:GetPivot()
+        end)
+        if ok and cf then return tostring(cf) end
+        return "no-cf"
+    end
+    local function countKeys(t)
+        local n = 0
+        if type(t) ~= "table" then return -1 end
+        for _ in pairs(t) do n = n + 1 end
+        return n
+    end
+
+    add("Vavilon " .. tostring(VavilonUI.Version) .. " PLACEMENT DIAG")
+    add("PlacementMode: " .. tostring(SkinState.KnifePlacement))
+    add("SkinModules=" .. tostring(skinModules ~= nil)
+        .. " Knives=" .. tostring(knivesFolder ~= nil)
+        .. " Meshes=" .. tostring(meshesFolder ~= nil)
+        .. " SkinAssets=" .. tostring(skinAssets ~= nil)
+        .. " Module=" .. tostring(weaponSkinsModule ~= nil))
+    if skinModules then
+        local gm = skinModules:FindFirstChild("GunModels")
+        if gm then
+            local names = {}
+            for _, c in ipairs(gm:GetChildren()) do names[#names + 1] = c.Name end
+            add("GunModels(" .. #names .. "): " .. table.concat(names, ", ", 1, math.min(#names, 30)))
+        end
+        local ms = skinModules:FindFirstChild("Meshes")
+        if ms then
+            local names = {}
+            for _, c in ipairs(ms:GetChildren()) do names[#names + 1] = c.Name end
+            add("Meshes(" .. #names .. "): " .. table.concat(names, ", ", 1, math.min(#names, 30)))
+        end
+    end
     if weaponSkinsModule then
         local keys = {}
         for k, v in pairs(weaponSkinsModule) do
-            table.insert(keys, tostring(k) .. "(" .. type(v) .. ")")
+            keys[#keys + 1] = tostring(k) .. "(" .. type(v) .. (type(v) == "table" and ":" .. tostring(countKeys(v)) or "") .. ")"
         end
-        table.insert(lines, "top keys: " .. table.concat(keys, " | ", 1, math.min(#keys, 30)))
-        local sel = SkinState.Selection["[Knife]"]
-        table.insert(lines, "knife selection: " .. tostring(sel))
-        if sel then
-            local data = knifeSkinData(sel)
-            if data then
-                for k, v in pairs(data) do
-                    table.insert(lines, tostring(k) .. " = " .. typeof(v) .. " " .. tostring(v))
+        table.sort(keys)
+        add("Module top keys: " .. table.concat(keys, " | ", 1, math.min(#keys, 40)))
+    end
+
+    local character = LocalPlayer.Character
+    if not character then
+        add("NO CHARACTER")
+    else
+        for _, tool in ipairs(character:GetChildren()) do
+            if tool:IsA("Tool") then
+                add("== TOOL [" .. tool.Name .. "] ==")
+                pcall(function() add("Grip: " .. tostring(tool.Grip)) end)
+                for _, c in ipairs(tool:GetChildren()) do
+                    local extra = ""
+                    if c:IsA("BasePart") then
+                        extra = " size=" .. tostring(c.Size) .. " cf=" .. tostring(c.CFrame)
+                    end
+                    add("  [" .. c.ClassName .. "] " .. c.Name .. extra)
                 end
-            else
-                table.insert(lines, "no data found for selected skin")
+                local sel = SkinState.Selection["[" .. tool.Name .. "]"]
+                add("Selected: " .. tostring(sel))
+                local isKnife = tool.Name == "[Knife]" or norm(tool.Name) == "knife"
+                if isKnife then
+                    local skinName = sel or "Default"
+                    if skinName ~= "Default" then
+                        local source = getKnifeModel(skinName)
+                        add("Source: " .. (source and (source.ClassName .. " '" .. source.Name .. "' cf=" .. cfOf(source)) or "NIL"))
+                        if source and source:IsA("BasePart") then
+                            add("Source size: " .. tostring(source.Size))
+                        end
+                        local sd = knifeSkinData(skinName)
+                        add("SkinData: " .. tostring(sd ~= nil))
+                        if type(sd) == "table" then
+                            for k, v in pairs(sd) do
+                                add("  ." .. tostring(k) .. " (" .. typeof(v) .. ") = " .. tostring(v))
+                            end
+                        end
+                    end
+                else
+                    if sel and sel ~= "Default" then
+                        local meshName = getMeshName(tool, sel)
+                        add("getMeshName: " .. tostring(meshName))
+                        local mesh = getGunMesh(tool, sel)
+                        add("GunMesh: " .. (mesh and (mesh.ClassName .. " '" .. mesh.Name .. "' parent=" .. tostring(mesh.Parent and mesh.Parent.Name) .. " cf=" .. cfOf(mesh)) or "NOT FOUND"))
+                        local sd = gunSkinData(tool, sel)
+                        add("GunData: " .. tostring(sd ~= nil))
+                        if type(sd) == "table" then
+                            for k, v in pairs(sd) do
+                                add("  ." .. tostring(k) .. " (" .. typeof(v) .. ") = " .. tostring(v))
+                            end
+                        end
+                    end
+                end
+                local st = toolState[tool]
+                if st then
+                    local hiddenN = 0
+                    if type(st.hidden) == "table" then
+                        for _ in pairs(st.hidden) do hiddenN = hiddenN + 1 end
+                    end
+                    add("toolState: skinNorm=" .. tostring(st.skinNorm)
+                        .. " clones=" .. #st.clones .. " welds=" .. #st.welds .. " hidden=" .. hiddenN)
+                    for _, cl in ipairs(st.clones) do
+                        if cl and cl.Parent then
+                            add("Clone: " .. cl.Name .. " class=" .. cl.ClassName
+                                .. " cf=" .. cfOf(cl)
+                                .. " parent=" .. tostring(cl.Parent.Name))
+                        end
+                    end
+                    for _, w in ipairs(st.welds) do
+                        if w and w.Parent then
+                            add("Weld: P0=" .. (w.Part0 and w.Part0.Name or "nil")
+                                .. " P1=" .. (w.Part1 and w.Part1.Name or "nil")
+                                .. " C0=" .. tostring(w.C0)
+                                .. " C1=" .. tostring(w.C1))
+                        end
+                    end
+                else
+                    add("toolState: NIL (skin not applied right now)")
+                end
+                add("")
             end
         end
     end
+
     local text = table.concat(lines, "\n")
     if setclipboard then setclipboard(text) end
     print(text)
