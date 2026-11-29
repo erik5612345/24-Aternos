@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.6.9",
+    Version = "1.7.0",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2733,7 +2733,9 @@ local function startCloneTrace(st)
         end
         local cf = cl:IsA("BasePart") and cl.CFrame or cl:GetPivot()
         local tr = cl:IsA("BasePart") and (" transp=" .. tostring(cl.Transparency)) or ""
-        table.insert(st.trace, tag .. " pos=" .. tostring(cf.Position) .. tr)
+        local par = cl.Parent
+        local bp = (par and par:IsA("BasePart")) and (" base=" .. tostring(par.CFrame.Position)) or ""
+        table.insert(st.trace, tag .. " pos=" .. tostring(cf.Position) .. tr .. bp)
     end
     snap("apply")
     for _, dt in ipairs({ 0.1, 0.5, 1.5 }) do
@@ -3772,7 +3774,7 @@ skinTab:AddButton("Copy Skin Diagnostics", function()
                 for _, c in ipairs(tool:GetChildren()) do
                     local extra = ""
                     if c:IsA("BasePart") then
-                        extra = " size=" .. tostring(c.Size) .. " cf=" .. tostring(c.CFrame)
+                        extra = " size=" .. tostring(c.Size) .. " cf=" .. tostring(c.CFrame) .. " transp=" .. tostring(c.Transparency)
                     end
                     add("  [" .. c.ClassName .. "] " .. c.Name .. extra)
                 end
@@ -4106,7 +4108,7 @@ skinTab:AddButton("Copy FULL Diagnostics", function()
                 for _, c in ipairs(tool:GetDescendants()) do
                     local extra = ""
                     if c:IsA("BasePart") then
-                        extra = " size=" .. tostring(c.Size) .. " cf=" .. tostring(c.CFrame)
+                        extra = " size=" .. tostring(c.Size) .. " cf=" .. tostring(c.CFrame) .. " transp=" .. tostring(c.Transparency)
                     elseif c:IsA("Sound") then
                         extra = " id=" .. tostring(c.SoundId) .. " vol=" .. tostring(c.Volume)
                     elseif c:IsA("Motor6D") or c:IsA("Weld") then
