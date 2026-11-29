@@ -43,6 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
+    Version = "1.5.0",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2363,7 +2364,7 @@ local function playSkinAnimAndSound(st, skinNorm, humanoid)
 end
 
 local function weldSkinToAnchor(st, clone, anchor, offset)
-    if clone:IsA("Model") then
+    if clone:IsA("Model") or clone:IsA("Tool") then
         if not clone.PrimaryPart then
             for _, child in ipairs(clone:GetChildren()) do
                 if child:IsA("BasePart") then
@@ -2420,7 +2421,7 @@ local function weldCloneToPart(st, clone, basePart)
         p.Massless = true
         p.Anchored = false
     end
-    if clone:IsA("Model") then
+    if clone:IsA("Model") or clone:IsA("Tool") then
         if not clone.PrimaryPart then return false end
         for _, p in ipairs(clone:GetDescendants()) do
             if p:IsA("BasePart") then
@@ -2492,7 +2493,7 @@ local function applyKnifeSkin(tool, skinName)
     toolState[tool] = st
 
     if special then
-        local rightHand = character:FindFirstChild("RightHand")
+        local rightHand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
         if not rightHand then return end
         local anchor = Instance.new("Part")
         anchor.Name = "Handle.R"
@@ -2515,11 +2516,15 @@ local function applyKnifeSkin(tool, skinName)
         local clone = source:Clone()
         clone.Name = skinNorm
         clone:SetAttribute("_skinclone", true)
+        for _, s in ipairs(clone:GetDescendants()) do
+            if s:IsA("BaseScript") then s.Disabled = true end
+        end
         local ok = weldSkinToAnchor(st, clone, anchor, offset)
         if ok then
             st.hidden = hideToolParts(tool, clone)
         else
             anchor:Destroy()
+            warn("[Vavilon Skins] special weld failed: " .. skinNorm)
         end
         playSkinAnimAndSound(st, skinNorm, humanoid)
     else
@@ -2532,6 +2537,9 @@ local function applyKnifeSkin(tool, skinName)
         local clone = source:Clone()
         clone.Name = skinNorm
         clone:SetAttribute("_skinclone", true)
+        for _, s in ipairs(clone:GetDescendants()) do
+            if s:IsA("BaseScript") then s.Disabled = true end
+        end
         local ok = false
         local target = defaultPart.CFrame * userKnifeOffset(skinNorm)
         local ourHandle = tool:FindFirstChild("Handle")
@@ -2545,7 +2553,7 @@ local function applyKnifeSkin(tool, skinName)
                     * userKnifeOffset(skinNorm)
             end
         end
-        if clone:IsA("Model") then
+        if clone:IsA("Model") or clone:IsA("Tool") then
             local cloneHandle = clone:FindFirstChild("Handle")
             if not clone.PrimaryPart then
                 if cloneHandle and cloneHandle:IsA("BasePart") then
@@ -2806,6 +2814,9 @@ local function applyGunSkin(tool, skinName)
             clone.Massless = true
             clone.Name = "_skinclone"
             clone:SetAttribute("_skinclone", true)
+            for _, s in ipairs(clone:GetDescendants()) do
+                if s:IsA("BaseScript") then s.Disabled = true end
+            end
             clone.CFrame = default.CFrame
             local weld = Instance.new("Weld")
             weld.Part0 = clone
@@ -3862,3 +3873,5 @@ win:EnableConfigs()
 --    local el = main:AddToggle("X", false, nil)
 --    el.OnSet = function(v) SomeState.X = v end
 -- ------------------------------------------------------------
+
+print("[Vavilon] version " .. tostring(VavilonUI.Version) .. " loaded")
