@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.6.4",
+    Version = "1.6.5",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2064,11 +2064,6 @@ local GUN_NAMES = {
     "LMG", "DrumGun", "AUG", "Rifle", "Drum-Shotgun", "Deagle", "Flintlock",
 }
 
-local GUN_SKINS = {
-    "Default", "Valentine", "Galaxy", "Luck", "Inferno", "Red Hot",
-    "Christmas Wrap", "Golden Age", "Electric", "Golden", "Shadow",
-}
-
 local SHOOT_SOUND_PRESETS = {
     ["From game (skin sound)"] = "",
     ["Ping"] = "rbxasset://sounds/electronicpingshort.wav",
@@ -2761,7 +2756,7 @@ end
 
 local function meshMatches(meshName, toolName)
     local m = norm(meshName)
-    local t = norm(toolName)
+    local t = norm(toolName):gsub("%[", ""):gsub("%]", "")
     if t == "silencer" and m:find("silencerar", 1, true) then return false end
     if t == "silencerar" and not m:find("silencerar", 1, true) then return false end
     return m:find(t, 1, true) ~= nil
@@ -2784,67 +2779,77 @@ local function gunSkinData(tool, skinName)
     return data
 end
 
+local function pickPartForTool(container, toolName)
+    local parts = {}
+    local tn = norm(toolName):gsub("%[", ""):gsub("%]", "")
+    for _, d in ipairs(container:GetDescendants()) do
+        if d:IsA("BasePart") then
+            if meshMatches(d.Name, toolName) then return d end
+            table.insert(parts, d)
+        end
+    end
+    if #parts == 1 then
+        local p = parts[1]
+        for _, g in ipairs(GUN_NAMES) do
+            local gn = norm(g)
+            if gn ~= tn and meshMatches(p.Name, g) then
+                return nil
+            end
+        end
+        return p
+    end
+    return nil
+end
+
 local function getGunMesh(tool, skinName)
-    local folders = {}
-    if skinModules then
-        for _, name in ipairs({ "Meshes", "GunModels" }) do
-            local f = skinModules:FindFirstChild(name)
-            if f then table.insert(folders, f) end
-        end
-    end
-    if #folders == 0 then return nil end
-    local meshName = getMeshName(tool, skinName)
-    if meshName then
-        for _, folder in ipairs(folders) do
-            for _, variant in ipairs({ meshName, meshName:gsub(" ", ""), meshName:gsub(" ", "_") }) do
-                local node = folder:FindFirstChild(variant)
-                if not node then
-                    local v = norm(variant)
-                    for _, child in ipairs(folder:GetChildren()) do
-                        if norm(child.Name) == v then node = child break end
-                    end
-                end
-                if node then
-                    if node:IsA("MeshPart") then return node end
-                    for _, grand in ipairs(node:GetDescendants()) do
-                        if grand:IsA("MeshPart") then return grand end
-                    end
-                end
-            end
-        end
-    end
+    if not skinModules then return nil end
+    local meshes = skinModules:FindFirstChild("Meshes")
+    if not meshes then return nil end
     local s = norm(skinName)
-    for _, folder in ipairs(folders) do
-        for _, child in ipairs(folder:GetChildren()) do
-            if norm(child.Name) == s then
-                if child:IsA("MeshPart") then return child end
-                for _, grand in ipairs(child:GetDescendants()) do
-                    if grand:IsA("MeshPart") then return grand end
-                end
+    for _, child in ipairs(meshes:GetChildren()) do
+        if norm(child.Name) == s then
+            if child:IsA("BasePart") then
+                if meshMatches(child.Name, tool.Name) then return child end
+            else
+                local matched = pickPartForTool(child, tool.Name)
+                if matched then return matched end
             end
         end
     end
-    for _, folder in ipairs(folders) do
-        for _, child in ipairs(folder:GetChildren()) do
-            local n = norm(child.Name)
-            if n:find(s, 1, true) then
-                local best
-                if child:IsA("MeshPart") then
-                    if meshMatches(child.Name, tool.Name) then return child end
-                    best = child
-                else
-                    for _, grand in ipairs(child:GetDescendants()) do
-                        if grand:IsA("MeshPart") then
-                            if meshMatches(grand.Name, tool.Name) then return grand end
-                            best = best or grand
-                        end
-                    end
-                end
-                if best then return best end
+    for _, child in ipairs(meshes:GetChildren()) do
+        local n = norm(child.Name)
+        if n:find(s, 1, true) and n ~= s then
+            if child:IsA("BasePart") then
+                if meshMatches(child.Name, tool.Name) then return child end
+            else
+                local matched = pickPartForTool(child, tool.Name)
+                if matched then return matched end
             end
         end
     end
     return nil
+end
+
+local gunDropdowns = {}
+
+local function computeGunSkinList(gunName)
+    local list = { "Default" }
+    local seen = { ["Default"] = true }
+    local meshes = skinModules and skinModules:FindFirstChild("Meshes")
+    if meshes then
+        for _, child in ipairs(meshes:GetChildren()) do
+            if child:IsA("Folder") and not seen[child.Name] then
+                for _, d in ipairs(child:GetDescendants()) do
+                    if d:IsA("BasePart") and meshMatches(d.Name, gunName) then
+                        seen[child.Name] = true
+                        table.insert(list, child.Name)
+                        break
+                    end
+                end
+            end
+        end
+    end
+    return list
 end
 
 local function getSkinShootId(toolName, skinName)
@@ -3345,6 +3350,10 @@ task.spawn(function()
                 KNIFE_SKINS = dynamic
                 if knifeDropdown.SetItems then knifeDropdown.SetItems(dynamic) end
             end
+            for gunName, dd in pairs(gunDropdowns) do
+                local list = computeGunSkinList(gunName)
+                if #list > 1 and dd.SetItems then dd.SetItems(list) end
+            end
             break
         end
     end
@@ -3423,9 +3432,11 @@ end)
 
 for _, gunName in ipairs(GUN_NAMES) do
     local key = "[" .. gunName .. "]"
-    skinTab:AddDropdown(gunName, GUN_SKINS, "Default", function(v)
+    local dd = skinTab:AddDropdown(gunName, computeGunSkinList(gunName), "Default", function(v)
         setSkinFor(key, v)
-    end, "skin:" .. key).OnSet = function(v)
+    end, "skin:" .. key)
+    gunDropdowns[gunName] = dd
+    dd.OnSet = function(v)
         setSkinFor(key, v)
     end
 end
