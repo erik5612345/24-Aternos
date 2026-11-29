@@ -2143,6 +2143,8 @@ end
 -- per-skin grip corrections tuned by the user in the Skins tab
 local USER_KNIFE_OFFSETS = {}
 
+local DEFAULT_STANDARD_KNIFE_OFFSET = CFrame.new(0, -0.1, -0.85) * CFrame.Angles(math.rad(-90), 0, 0)
+
 local function userKnifeOffset(skinNorm)
     local e = USER_KNIFE_OFFSETS[skinNorm]
     if not e then return CFrame.new() end
@@ -2565,7 +2567,7 @@ local function applyKnifeSkin(tool, skinName)
             if s:IsA("BaseScript") then s.Disabled = true end
         end
         local ok = false
-        local target = defaultPart.CFrame * (offset or CFrame.new()) * userKnifeOffset(skinNorm)
+        local target = defaultPart.CFrame * (offset or DEFAULT_STANDARD_KNIFE_OFFSET) * userKnifeOffset(skinNorm)
         local ourHandle = tool:FindFirstChild("Handle")
         if source:IsA("Tool") and ourHandle and ourHandle:IsA("BasePart") then
             local srcGrip = source.Grip
