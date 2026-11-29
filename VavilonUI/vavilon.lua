@@ -2502,7 +2502,7 @@ local function applyKnifeSkin(tool, skinName)
 
     local skinNorm = norm(skinName)
     local baseOffset = KNIFE_OFFSETS[skinNorm]
-    local offset = baseOffset * userKnifeOffset(skinNorm)
+    local offset = baseOffset and (baseOffset * userKnifeOffset(skinNorm)) or nil
     local special = baseOffset ~= nil
 
     local st = { welds = {}, sounds = {}, clones = {}, hidden = {} }
@@ -2556,7 +2556,7 @@ local function applyKnifeSkin(tool, skinName)
         if source:IsA("Tool") and ourHandle and ourHandle:IsA("BasePart") then
             local srcGrip = source.Grip
             if srcGrip then
-                target = ourHandle.CFrame
+                target = defaultPart.CFrame
                     * ourHandle.CFrame:ToObjectSpace(defaultPart.CFrame):Inverse()
                     * tool.Grip
                     * srcGrip:Inverse()
