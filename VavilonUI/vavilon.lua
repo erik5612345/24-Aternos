@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.6.3",
+    Version = "1.6.4",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2340,9 +2340,36 @@ local function copyAppearance(source, target)
     return false
 end
 
+local function findSkinAnim(skinName)
+    if not skinAssets then return nil end
+    local root = skinAssets:FindFirstChild("KnifeSkinAnimation")
+    if not root then return nil end
+    local node = root:FindFirstChild(skinName)
+    if not node then
+        local n = norm(skinName)
+        for _, c in ipairs(root:GetChildren()) do
+            if norm(c.Name) == n then
+                node = c
+                break
+            end
+        end
+    end
+    if not node then return nil end
+    if node:IsA("Animation") then return node.AnimationId end
+    if node:IsA("StringValue") and node.Value ~= "" then return node.Value end
+    for _, d in ipairs(node:GetDescendants()) do
+        if d:IsA("Animation") then return d.AnimationId end
+    end
+    return nil
+end
+
 local function playSkinAnimAndSound(st, skinNorm, humanoid)
     if not SkinState.PlayAnims then return end
     local data = KNIFE_ANIMS[skinNorm]
+    if not data then
+        local animId = findSkinAnim(skinNorm)
+        if animId then data = { Anim = animId } end
+    end
     if not data or not humanoid then return end
     local animator = humanoid:FindFirstChildOfClass("Animator")
     if not animator then
@@ -2638,7 +2665,19 @@ local function applyKnifeSkin(tool, skinName)
     local dataCF = (skinData and typeof(skinData.CFrame) == "CFrame") and skinData.CFrame or nil
     local mode = norm(SkinState.KnifePlacement or "Default + Folder Rotation")
     local function isMode(name) return mode == norm(name) end
-    local fine = KNIFE_FINE_OFFSETS[skinNorm] or CFrame.new()
+    local fine = KNIFE_FINE_OFFSETS[skinNorm]
+    if not fine then
+        pcall(function()
+            for _, attrName in ipairs({ "CFrame", "Grip", "Offset", "Placement" }) do
+                local v = source:GetAttribute(attrName)
+                if typeof(v) == "CFrame" then
+                    fine = v
+                    break
+                end
+            end
+        end)
+    end
+    fine = fine or CFrame.new()
     local target
     if isMode("Game Data") then
         target = defaultPart.CFrame * (dataCF or DEFAULT_STANDARD_KNIFE_OFFSET) * fine * userKnifeOffset(skinNorm)
@@ -3015,7 +3054,7 @@ local function applyToolSkins(tool)
         tool.Equipped:Connect(function()
             task.defer(function()
                 local st = toolState[tool]
-                if st and st.skinNorm and KNIFE_ANIMS[st.skinNorm] then
+                if st and st.skinNorm and (KNIFE_ANIMS[st.skinNorm] or findSkinAnim(st.skinNorm)) then
                     local character = tool.Parent
                     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
                     if humanoid then
@@ -3605,6 +3644,16 @@ skinTab:AddButton("Copy Skin Diagnostics", function()
     setStatus("Diagnostics copied - paste it in chat")
 end)
 
+local function selectionFor(tool)
+    local direct = SkinState.Selection["[" .. tool.Name .. "]"]
+    if direct then return direct end
+    local nt = norm(tool.Name)
+    for key, value in pairs(SkinState.Selection) do
+        if norm(key) == nt or norm(key) == "[" .. nt .. "]" then return value end
+    end
+    return nil
+end
+
 skinTab:AddButton("Copy FULL Diagnostics", function()
     local lines = {}
     local function add(s) lines[#lines + 1] = tostring(s) end
@@ -3644,6 +3693,28 @@ skinTab:AddButton("Copy FULL Diagnostics", function()
     add("--- SkinModules children ---")
     add(namesOf(skinModules, 60))
     add("")
+    local ksa = skinAssets and skinAssets:FindFirstChild("KnifeSkinAnimation")
+    if ksa then
+        local kids = ksa:GetChildren()
+        add("--- KnifeSkinAnimation (" .. #kids .. ") ---")
+        local ns = {}
+        for _, c in ipairs(kids) do
+            local id = ""
+            if c:IsA("Animation") then id = " id=" .. c.AnimationId
+            elseif c:IsA("StringValue") then id = " value=" .. tostring(c.Value) end
+            ns[#ns + 1] = c.Name .. "[" .. c.ClassName .. "]" .. id
+        end
+        add(table.concat(ns, ", ", 1, math.min(#ns, 80)))
+        add("")
+    end
+    for _, fname in ipairs({ "SkinScripts", "SkinScriptsStorage", "SkinReloadModule" }) do
+        local f = skinAssets and skinAssets:FindFirstChild(fname)
+        if f then
+            add("--- " .. fname .. " (" .. #f:GetChildren() .. ") ---")
+            add(namesOf(f, 50))
+            add("")
+        end
+    end
 
     if knivesFolder then
         local all = knivesFolder:GetChildren()
@@ -3743,6 +3814,35 @@ skinTab:AddButton("Copy FULL Diagnostics", function()
                 add("--- TOOL [" .. tool.Name .. "] ---")
                 pcall(function() add("Grip: " .. tostring(tool.Grip)) end)
                 add("RequiresHandle=" .. tostring(tool.RequiresHandle))
+                pcall(function()
+                    local attrs = tool:GetAttributes()
+                    for k, v in pairs(attrs) do
+                        add("  toolattr " .. tostring(k) .. " (" .. typeof(v) .. ") = " .. tostring(v))
+                    end
+                end)
+                local tsel = selectionFor(tool)
+                if tsel and tsel ~= "Default" then
+                    add("SelectedSkin: " .. tostring(tsel))
+                    if tool.Name == "[Knife]" or norm(tool.Name) == "knife" then
+                        local srcD = getKnifeModel(tsel)
+                        if srcD then
+                            add("SkinSource: " .. srcD.ClassName
+                                .. " size=" .. (srcD:IsA("BasePart") and tostring(srcD.Size) or "-")
+                                .. " cf=" .. (srcD:IsA("BasePart") and tostring(srcD.CFrame) or tostring(srcD:GetPivot())))
+                            pcall(function()
+                                for k, v in pairs(srcD:GetAttributes()) do
+                                    add("  skinattr " .. tostring(k) .. " (" .. typeof(v) .. ") = " .. tostring(v))
+                                end
+                            end)
+                            for _, cc in ipairs(srcD:GetChildren()) do
+                                add("  skinchild [" .. cc.ClassName .. "] " .. cc.Name)
+                            end
+                            add("SkinAnim: " .. tostring(findSkinAnim(tsel)))
+                        else
+                            add("SkinSource: NIL")
+                        end
+                    end
+                end
                 for _, c in ipairs(tool:GetDescendants()) do
                     local extra = ""
                     if c:IsA("BasePart") then
@@ -3760,6 +3860,17 @@ skinTab:AddButton("Copy FULL Diagnostics", function()
                 end
                 add("")
             end
+        end
+
+        local backpack = LocalPlayer:FindFirstChild("Backpack")
+        if backpack then
+            add("--- BACKPACK tools ---")
+            for _, t in ipairs(backpack:GetChildren()) do
+                if t:IsA("Tool") then
+                    add("  [" .. t.Name .. "] sel=" .. tostring(selectionFor(t)))
+                end
+            end
+            add("")
         end
     end
 
