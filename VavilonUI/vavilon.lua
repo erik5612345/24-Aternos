@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.7.8",
+    Version = "1.8.0",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2123,6 +2123,7 @@ local GUN_OFFSETS = {
 local SkinState = {
     Enabled = true,
     PlayAnims = true,
+    AutoFixPlacement = true,
     KnifePlacement = "Default + Folder Rotation",
     StorageExtras = "Auto",
     Selection = {},
@@ -2517,6 +2518,19 @@ local function applyStorageExtras(st, skinName, attachPart, toolName)
         end
         if #pref > 0 then allowed = pref end
     end
+    local mainNames, mainSizes = {}, {}
+    if attachPart:IsA("BasePart") then
+        mainNames[norm(attachPart.Name)] = true
+        local s = attachPart.Size
+        mainSizes[string.format("%.3f,%.3f,%.3f", s.X, s.Y, s.Z)] = true
+    end
+    for _, p in ipairs(attachPart:GetDescendants()) do
+        if p:IsA("BasePart") then
+            mainNames[norm(p.Name)] = true
+            local s = p.Size
+            mainSizes[string.format("%.3f,%.3f,%.3f", s.X, s.Y, s.Z)] = true
+        end
+    end
     for _, model in ipairs(allowed) do
             pcall(function()
                 local copy = model:Clone()
@@ -2528,6 +2542,18 @@ local function applyStorageExtras(st, skinName, attachPart, toolName)
                     return
                 end
                 copy:PivotTo(baseCF)
+                for _, d in ipairs(copy:GetDescendants()) do
+                    if d:IsA("BasePart") then
+                        local s = d.Size
+                        if mainNames[norm(d.Name)] or mainSizes[string.format("%.3f,%.3f,%.3f", s.X, s.Y, s.Z)] then
+                            d:Destroy()
+                        end
+                    end
+                end
+                if not copy:FindFirstChildWhichIsA("BasePart", true) then
+                    copy:Destroy()
+                    return
+                end
                 for _, d in ipairs(copy:GetDescendants()) do
                     if d:IsA("BasePart") then
                         d.CanCollide = false
@@ -3143,6 +3169,7 @@ local function applyKnifeSkin(tool, skinName)
 
     local st = { welds = {}, sounds = {}, clones = {}, scripts = {}, tracks = {}, hidden = {} }
     st.skinNorm = skinNorm
+    st.skinName = skinName
     toolState[tool] = st
 
     if KNIFE_ANIMS[skinNorm] or autoAnchorCF then
@@ -3279,6 +3306,9 @@ local function applyKnifeSkin(tool, skinName)
         ok = weldCloneToPart(st, clone, defaultPart)
     end
     if ok then
+        pcall(function()
+            st.pivotRelDefault = defaultPart.CFrame:ToObjectSpace(clone:IsA("BasePart") and clone.CFrame or clone:GetPivot())
+        end)
         startCloneTrace(st)
         st.hidden = hideToolParts(tool, clone)
         setStatus("KNIFE: " .. skinName .. " applied")
@@ -3862,6 +3892,12 @@ end, "skins:playanims").OnSet = function(v)
     SkinState.PlayAnims = v
 end
 
+skinTab:AddToggle("Auto-Fix Skin Placement", SkinState.AutoFixPlacement, function(v)
+    SkinState.AutoFixPlacement = v
+end, "skins:autofix").OnSet = function(v)
+    SkinState.AutoFixPlacement = v
+end
+
 local knifeDropdown = skinTab:AddDropdown("Knife", KNIFE_SKINS, "Default", function(v)
     setSkinFor("[Knife]", v)
 end, "skin:[Knife]")
@@ -4130,7 +4166,8 @@ skinTab:AddButton("Debug - dump info to console (F9)", function()
     dumpDebug()
 end)
 
-skinTab:AddButton("Copy Skin Diagnostics", function()
+local DUMP_BUILDERS = {}
+local function dumpPlacementDiag()
     local lines = {}
     local function add(s) lines[#lines + 1] = tostring(s) end
     local function cfOf(inst)
@@ -4273,7 +4310,11 @@ skinTab:AddButton("Copy Skin Diagnostics", function()
         end
     end
 
-    local text = table.concat(lines, "\n")
+    return table.concat(lines, "\n")
+end
+DUMP_BUILDERS["Skin Diagnostics"] = dumpPlacementDiag
+skinTab:AddButton("Copy Skin Diagnostics", function()
+    local text = dumpPlacementDiag()
     if setclipboard then setclipboard(text) end
     print(text)
     setStatus("Diagnostics copied - paste it in chat")
@@ -4289,7 +4330,7 @@ local function selectionFor(tool)
     return nil
 end
 
-skinTab:AddButton("Copy FULL Diagnostics", function()
+local function dumpFullDiag()
     local lines = {}
     local function add(s) lines[#lines + 1] = tostring(s) end
     local function namesOf(inst, limit)
@@ -4574,13 +4615,17 @@ skinTab:AddButton("Copy FULL Diagnostics", function()
         end
     end
 
-    local text = table.concat(lines, "\n")
+    return table.concat(lines, "\n")
+end
+DUMP_BUILDERS["FULL Diagnostics"] = dumpFullDiag
+skinTab:AddButton("Copy FULL Diagnostics", function()
+    local text = dumpFullDiag()
     if setclipboard then setclipboard(text) end
     print(text)
     setStatus("FULL diagnostics copied - paste in chat")
 end)
 
-skinTab:AddButton("Copy ALL Knife Assets (one-time)", function()
+local function dumpAllKnifeAssets()
     local function r3(n) return math.floor(n * 1000 + 0.5) / 1000 end
     local function v3s(v) return r3(v.X) .. "," .. r3(v.Y) .. "," .. r3(v.Z) end
     local function rankStr(size)
@@ -4660,13 +4705,17 @@ skinTab:AddButton("Copy ALL Knife Assets (one-time)", function()
             add("  storage=models[" .. table.concat(stModels, ",") .. "] anims[" .. table.concat(stAnims, ",") .. "] sounds[" .. table.concat(stSounds, ",") .. "] srcsounds[" .. table.concat(srcSounds, ",") .. "] ksa=" .. ksaId)
         end
     end
-    local text = table.concat(lines, "\n")
+    return table.concat(lines, "\n")
+end
+DUMP_BUILDERS["ALL Knife Assets"] = dumpAllKnifeAssets
+skinTab:AddButton("Copy ALL Knife Assets (one-time)", function()
+    local text = dumpAllKnifeAssets()
     if setclipboard then setclipboard(text) end
     print(text)
-    setStatus("ALL knife assets copied (" .. #lines .. " lines) - paste in chat")
+    setStatus("ALL knife assets copied (" .. #text:len() .. " bytes)")
 end)
 
-skinTab:AddButton("Copy ALL Gun Assets (one-time)", function()
+local function dumpAllGunAssets()
     local function r3(n) return math.floor(n * 1000 + 0.5) / 1000 end
     local function v3s(v) return r3(v.X) .. "," .. r3(v.Y) .. "," .. r3(v.Z) end
     local lines = {}
@@ -4701,26 +4750,34 @@ skinTab:AddButton("Copy ALL Gun Assets (one-time)", function()
             end
         end
     end
-    local text = table.concat(lines, "\n")
+    return table.concat(lines, "\n")
+end
+DUMP_BUILDERS["ALL Gun Assets"] = dumpAllGunAssets
+skinTab:AddButton("Copy ALL Gun Assets (one-time)", function()
+    local text = dumpAllGunAssets()
     if setclipboard then setclipboard(text) end
     print(text)
-    setStatus("ALL gun assets copied (" .. #lines .. " lines) - paste in chat")
+    setStatus("ALL gun assets copied (" .. #text:len() .. " bytes)")
 end)
 
-skinTab:AddButton("Copy Captured Skin References", function()
+local function dumpSkinRefs()
     local lines = {}
     local n = 0
     for k, v in pairs(SKIN_REFERENCE_CFRAMES) do
         n = n + 1
         lines[#lines + 1] = tostring(k) .. " = CFrame.new(" .. tostring(v) .. ")"
     end
-    local text = "VAVILON SKIN REFS " .. tostring(VavilonUI.Version) .. " (" .. n .. ")\n" .. table.concat(lines, "\n")
+    return "VAVILON SKIN REFS " .. tostring(VavilonUI.Version) .. " (" .. n .. ")\n" .. table.concat(lines, "\n"), n
+end
+DUMP_BUILDERS["Captured Skin References"] = dumpSkinRefs
+skinTab:AddButton("Copy Captured Skin References", function()
+    local text, n = dumpSkinRefs()
     if setclipboard then setclipboard(text) end
     print(text)
     setStatus("Captured " .. n .. " skin references copied")
 end)
 
-skinTab:AddButton("Copy Skin Engine Source", function()
+local function dumpEngineSource()
     local lines = {}
     local function add(s) lines[#lines + 1] = tostring(s) end
     add("===== VAVILON SKIN ENGINE SOURCE " .. tostring(VavilonUI.Version) .. " =====")
@@ -4749,16 +4806,17 @@ skinTab:AddButton("Copy Skin Engine Source", function()
             add("(source not readable)")
         end
     end
-    local text = table.concat(lines, "\n")
+    return table.concat(lines, "\n")
+end
+DUMP_BUILDERS["Skin Engine Source"] = dumpEngineSource
+skinTab:AddButton("Copy Skin Engine Source", function()
+    local text = dumpEngineSource()
     if setclipboard then setclipboard(text) end
-    print(("SKIN ENGINE SOURCE len=%d"):format(#text))
-    for i = 1, #lines, 40 do
-        print(table.concat(lines, "\n", i, math.min(i + 39, #lines)))
-    end
-    setStatus("Skin engine source copied (" .. #targets .. " modules)")
+    print("SKIN ENGINE SOURCE len=" .. #text)
+    setStatus("Skin engine source copied (" .. #text .. " bytes)")
 end)
 
-skinTab:AddButton("Copy DEEP Dump (current skin)", function()
+local function dumpDeepDiag()
     local character = LocalPlayer.Character
     local function r3(n) return math.floor(n * 1000 + 0.5) / 1000 end
     local function v3s(v) return r3(v.X) .. "," .. r3(v.Y) .. "," .. r3(v.Z) end
@@ -5021,10 +5079,219 @@ skinTab:AddButton("Copy DEEP Dump (current skin)", function()
         end
     end
 
-    local text = table.concat(lines, "\n")
+    return table.concat(lines, "\n")
+end
+DUMP_BUILDERS["DEEP Dump"] = dumpDeepDiag
+skinTab:AddButton("Copy DEEP Dump (current skin)", function()
+    local text = dumpDeepDiag()
     if setclipboard then setclipboard(text) end
     print(text)
-    setStatus("DEEP dump copied (" .. #lines .. " lines) - paste in chat")
+    setStatus("DEEP dump copied (" .. #text:len() .. " bytes)")
+end)
+
+local function verifyToolPlacement(tool, force)
+    local character = LocalPlayer.Character
+    if not character or tool.Parent ~= character then return nil end
+    local st = toolState[tool]
+    if not (st and st.skinNorm and st.skinName and st.pivotRelDefault and st.clones and st.clones[1] and st.clones[1].Parent) then return nil end
+    if not force and st.lastFix and os.clock() - st.lastFix < 3 then return nil end
+    local defaultPart = findDefaultPart(tool)
+    if not (defaultPart and defaultPart:IsA("BasePart")) then return nil end
+    local expected = defaultPart.CFrame * st.pivotRelDefault
+    local okA, actual = pcall(function()
+        local cl = st.clones[1]
+        return cl:IsA("BasePart") and cl.CFrame or cl:GetPivot()
+    end)
+    if not (okA and actual) then return nil end
+    local okD, diff = pcall(function() return expected:ToObjectSpace(actual) end)
+    if not (okD and diff) then return nil end
+    local posErr = diff.Position.Magnitude
+    local rx, ry, rz = diff:ToEulerAnglesXYZ()
+    local angErr = math.deg(math.sqrt(rx * rx + ry * ry + rz * rz))
+    if posErr > 0.15 or angErr > 5 then
+        st.lastFix = os.clock()
+        setStatus("VERIFY [Knife]: " .. tostring(st.skinName) .. " drift "
+            .. string.format("%.2f stud / %.1f deg", posErr, angErr) .. " - reapplying")
+        pcall(applyKnifeSkin, tool, st.skinName)
+    end
+    return st.skinName, posErr, angErr
+end
+
+local function verifyAllPlacements(force)
+    local character = LocalPlayer.Character
+    if not character then return {} end
+    local report = {}
+    for _, tool in ipairs(character:GetChildren()) do
+        if tool:IsA("Tool") and (tool.Name == "[Knife]" or norm(tool.Name) == "knife") then
+            local name, posErr, angErr = verifyToolPlacement(tool, force)
+            if name then
+                report[#report + 1] = name .. ": " .. string.format("%.2f stud / %.1f deg", posErr, angErr)
+            end
+        end
+    end
+    return report
+end
+
+task.spawn(function()
+    while true do
+        task.wait(3)
+        if SkinState.Enabled and SkinState.AutoFixPlacement then
+            pcall(verifyAllPlacements, false)
+        end
+    end
+end)
+
+local function dumpPlacementMatrix()
+    local function r3(n) return math.floor(n * 1000 + 0.5) / 1000 end
+    local function v3s(v) return r3(v.X) .. "," .. r3(v.Y) .. "," .. r3(v.Z) end
+    local function rankStr(size)
+        local t = { { size.X, "X" }, { size.Y, "Y" }, { size.Z, "Z" } }
+        table.sort(t, function(a, b)
+            if a[1] ~= b[1] then return a[1] > b[1] end
+            return a[2] < b[2]
+        end)
+        return t[1][2] .. ">" .. t[2][2] .. ">" .. t[3][2]
+    end
+    local lines = {}
+    local function add(s) lines[#lines + 1] = tostring(s) end
+    add("===== VAVILON PLACEMENT MATRIX " .. tostring(VavilonUI.Version) .. " =====")
+    add("PlacementMode: " .. tostring(SkinState.KnifePlacement) .. " StorageExtras: " .. tostring(SkinState.StorageExtras))
+    if not knivesFolder then
+        add("SkinModules/Knives not found")
+        return table.concat(lines, "\n")
+    end
+    local list = knivesFolder:GetChildren()
+    table.sort(list, function(a, b) return a.Name:lower() < b.Name:lower() end)
+    add("--- KNIVES (" .. #list .. ") computed placement vs source data ---")
+    for _, src in ipairs(list) do
+        local n = norm(src.Name)
+        local axes = "-"
+        pcall(function()
+            if src:IsA("BasePart") then axes = rankStr(src.Size) end
+        end)
+        local fine = KNIFE_FINE_OFFSETS[n]
+        local ref = SKIN_REFERENCE_CFRAMES[n]
+        local ka = KNIFE_ANIMS[n]
+        local sd = knifeSkinData(src.Name)
+        local dataCF = (sd and typeof(sd.CFrame) == "CFrame") and v3s(sd.CFrame.Position) or nil
+        local srcAttrs = {}
+        pcall(function()
+            for _, an in ipairs({ "CFrame", "Grip", "Offset", "Placement", "BonusSkinDisplayerCFrame" }) do
+                local v = src:GetAttribute(an)
+                if v ~= nil then srcAttrs[#srcAttrs + 1] = an .. "=" .. tostring(v) end
+            end
+        end)
+        local parts = {}
+        pcall(function()
+            if src:IsA("BasePart") then
+                parts[#parts + 1] = src.Name .. "[" .. v3s(src.Size) .. "]"
+            end
+            for _, d in ipairs(src:GetDescendants()) do
+                if d:IsA("BasePart") then parts[#parts + 1] = d.Name .. "[" .. v3s(d.Size) .. "]" end
+            end
+        end)
+        local storage = skinAssets and skinAssets:FindFirstChild("SkinScriptsStorage")
+        local stModels, stAnims, stSounds = {}, {}, {}
+        pcall(function()
+            for _, c in ipairs(storage:GetChildren()) do
+                if c:IsA("Folder") and norm(c.Name) == n then
+                    for _, m in ipairs(c:GetChildren()) do
+                        if m:IsA("Model") then stModels[#stModels + 1] = m.Name end
+                    end
+                    for _, a in ipairs(c:GetDescendants()) do
+                        if a:IsA("Animation") then stAnims[#stAnims + 1] = a.Name .. ":" .. a.AnimationId end
+                        if a:IsA("Sound") then stSounds[#stSounds + 1] = a.Name .. ":" .. a.SoundId end
+                    end
+                    break
+                end
+            end
+        end)
+        local scriptSfx = {}
+        pcall(function()
+            local root = skinAssets:FindFirstChild("SkinScripts")
+            for _, c in ipairs(root:GetChildren()) do
+                if norm(c.Name) == n then
+                    for _, s in ipairs(c:GetDescendants()) do
+                        if s:IsA("Sound") and s.SoundId ~= "" then scriptSfx[#scriptSfx + 1] = s.Name .. ":" .. s.SoundId end
+                    end
+                    break
+                end
+            end
+        end)
+        local ksaId = "-"
+        pcall(function()
+            local kroot = skinAssets:FindFirstChild("KnifeSkinAnimation")
+            local node = kroot and kroot:FindFirstChild(src.Name)
+            if node then
+                if node:IsA("Animation") then ksaId = node.AnimationId
+                elseif node:IsA("StringValue") and node.Value ~= "" then ksaId = node.Value end
+            end
+        end)
+        add("K " .. src.Name .. " cls=" .. src.ClassName .. " axes=" .. axes
+            .. " fine=" .. tostring(fine ~= nil) .. " ref=" .. tostring(ref ~= nil)
+            .. " ka=" .. tostring(ka ~= nil) .. " dataCF=" .. tostring(dataCF))
+        if #srcAttrs > 0 then add("   attrs: " .. table.concat(srcAttrs, " | ")) end
+        add("   parts: " .. table.concat(parts, " | "))
+        add("   ksa=" .. ksaId .. " storage=models[" .. table.concat(stModels, ",") .. "] anims[" .. table.concat(stAnims, ",") .. "] sounds[" .. table.concat(stSounds, ",") .. "]")
+        add("   scriptsfx[" .. table.concat(scriptSfx, ",") .. "]")
+    end
+    local character = LocalPlayer.Character
+    if character then
+        add("--- APPLIED VERIFY (expected vs actual, source of truth = SkinModules/Knives + placement mode) ---")
+        for _, tool in ipairs(character:GetChildren()) do
+            if tool:IsA("Tool") then
+                local st = toolState[tool]
+                if st and st.skinNorm then
+                    local defaultPart = findDefaultPart(tool)
+                    if st.pivotRelDefault and defaultPart and st.clones[1] and st.clones[1].Parent then
+                        local okV, diff = pcall(function()
+                            local expected = defaultPart.CFrame * st.pivotRelDefault
+                            local actual = st.clones[1]:IsA("BasePart") and st.clones[1].CFrame or st.clones[1]:GetPivot()
+                            return expected:ToObjectSpace(actual)
+                        end)
+                        if okV and diff then
+                            local rx, ry, rz = diff:ToEulerAnglesXYZ()
+                            local ang = math.deg(math.sqrt(rx * rx + ry * ry + rz * rz))
+                            add("  " .. tool.Name .. "/" .. tostring(st.skinName or st.skinNorm)
+                                .. " posErr=" .. string.format("%.3f", diff.Position.Magnitude)
+                                .. " angErr=" .. string.format("%.1f", ang)
+                                .. ((diff.Position.Magnitude > 0.15 or ang > 5) and " DRIFT-NEEDS-FIX" or " OK"))
+                        else
+                            add("  " .. tool.Name .. "/" .. tostring(st.skinName or st.skinNorm) .. " verify failed")
+                        end
+                    else
+                        add("  " .. tool.Name .. "/" .. tostring(st.skinName or st.skinNorm) .. " anchor/motor branch (no weld-verify)")
+                    end
+                end
+            end
+        end
+    end
+    return table.concat(lines, "\n")
+end
+DUMP_BUILDERS["Placement Matrix"] = dumpPlacementMatrix
+
+skinTab:AddButton("Verify Skin Placement (fix now)", function()
+    local report = verifyAllPlacements(true)
+    if #report == 0 then
+        setStatus("Placement verify: nothing to check (no applied weld-branch knife skins)")
+    else
+        setStatus("Placement verify: " .. table.concat(report, " | "))
+    end
+end)
+
+skinTab:AddButton("Copy ALL DUMPS (one file)", function()
+    local order = { "Skin Diagnostics", "FULL Diagnostics", "DEEP Dump", "Placement Matrix", "ALL Knife Assets", "ALL Gun Assets", "Captured Skin References", "Skin Engine Source" }
+    local parts = {}
+    for _, name in ipairs(order) do
+        local fn = DUMP_BUILDERS[name]
+        if fn then
+            local ok, res = pcall(fn)
+            parts[#parts + 1] = "########## " .. name .. " ##########\n" .. (ok and res or ("(dump failed: " .. tostring(res) .. ")"))
+        end
+    end
+    local text = "VAVILON ALL DUMPS " .. tostring(VavilonUI.Version) .. "\n\n" .. table.concat(parts, "\n\n")
+    if setclipboard then setclipboard(text) end
+    setStatus("ALL dumps copied into one file (" .. #text .. " bytes, " .. #parts .. " sections)")
 end)
 
 skinTab:AddButton("Preview Selected Sound", function()
