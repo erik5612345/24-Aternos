@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.6.5",
+    Version = "1.6.6",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2274,6 +2274,9 @@ local function clearTool(tool)
         for _, s in ipairs(st.sounds) do
             if s and s.Parent then s:Destroy() end
         end
+        for _, sc in ipairs(st.scripts or {}) do
+            if sc and sc.Parent then sc:Destroy() end
+        end
         for _, c in ipairs(st.clones) do
             if c and c.Parent then c:Destroy() end
         end
@@ -2284,7 +2287,7 @@ local function clearTool(tool)
         toolState[tool] = nil
     end
     for _, d in ipairs(tool:GetDescendants()) do
-        if d:GetAttribute("_skinclone") == true or d.Name == "Handle.R" then
+        if d:GetAttribute("_skinclone") == true or d.Name == "Handle.R" or d.Name == "_vavilonSkinScript" then
             d:Destroy()
         end
     end
@@ -2356,6 +2359,39 @@ local function findSkinAnim(skinName)
         if d:IsA("Animation") then return d.AnimationId end
     end
     return nil
+end
+
+local function runGameSkinScript(st, skinName, parent)
+    if not skinAssets then return false end
+    local root = skinAssets:FindFirstChild("SkinScripts")
+    if not root then return false end
+    local n = norm(skinName)
+    local node = nil
+    for _, c in ipairs(root:GetChildren()) do
+        if norm(c.Name) == n then
+            node = c
+            break
+        end
+    end
+    if not (node and node:IsA("BaseScript")) then return false end
+    local willRun = false
+    local ok = pcall(function()
+        local copy = node:Clone()
+        copy.Name = "_vavilonSkinScript"
+        copy.Disabled = true
+        copy.Parent = parent
+        st.scripts[#st.scripts + 1] = copy
+        local rc = nil
+        pcall(function() rc = copy.RunContext end)
+        willRun = copy:IsA("LocalScript") or rc == Enum.RunContext.Client
+        task.defer(function()
+            if copy.Parent then copy.Disabled = false end
+        end)
+    end)
+    if ok and willRun then
+        print("[Vavilon Skins] game skin script started: " .. tostring(skinName))
+    end
+    return ok and willRun
 end
 
 local function playSkinAnimAndSound(st, skinNorm, humanoid)
@@ -2599,7 +2635,7 @@ local function applyKnifeSkin(tool, skinName)
     local skinNorm = norm(skinName)
     local skinData = knifeSkinData(skinName)
 
-    local st = { welds = {}, sounds = {}, clones = {}, hidden = {} }
+    local st = { welds = {}, sounds = {}, clones = {}, scripts = {}, hidden = {} }
     st.skinNorm = skinNorm
     toolState[tool] = st
 
@@ -2640,7 +2676,9 @@ local function applyKnifeSkin(tool, skinName)
             anchor:Destroy()
             warn("[Vavilon Skins] special weld failed: " .. skinNorm)
         end
-        playSkinAnimAndSound(st, skinNorm, humanoid)
+        if not runGameSkinScript(st, skinName, tool) then
+            playSkinAnimAndSound(st, skinNorm, humanoid)
+        end
         return
     end
 
@@ -2728,7 +2766,9 @@ local function applyKnifeSkin(tool, skinName)
     if ok then
         st.hidden = hideToolParts(tool, clone)
         setStatus("KNIFE: " .. skinName .. " applied")
-        playSkinAnimAndSound(st, skinNorm, humanoid)
+        if not runGameSkinScript(st, skinName, tool) then
+            playSkinAnimAndSound(st, skinNorm, humanoid)
+        end
     else
         clone:Destroy()
         if copyAppearance(template, defaultPart) then
@@ -2991,7 +3031,8 @@ end
 
 local function applyGunSkin(tool, skinName)
     clearTool(tool)
-    local st = { welds = {}, sounds = {}, clones = {}, hidden = {} }
+    local st = { welds = {}, sounds = {}, clones = {}, scripts = {}, hidden = {} }
+    st.skinNorm = norm(skinName)
     toolState[tool] = st
     if skinName ~= "Default" then
         local source = getGunMesh(tool, skinName)
@@ -3014,7 +3055,7 @@ local function applyGunSkin(tool, skinName)
             for _, s in ipairs(clone:GetDescendants()) do
                 if s:IsA("BaseScript") then s.Disabled = true end
             end
-            clone.CFrame = default.CFrame
+            clone.CFrame = default.CFrame * (axisAlignRotation(source, default) or CFrame.new())
             local weld = Instance.new("Weld")
             weld.Part0 = clone
             weld.Part1 = default
@@ -3025,6 +3066,7 @@ local function applyGunSkin(tool, skinName)
             table.insert(st.clones, clone)
             table.insert(st.welds, weld)
             st.hidden = hideToolParts(tool, clone)
+            runGameSkinScript(st, skinName, tool)
             setStatus(tool.Name .. ": skin " .. skinName .. " applied")
         elseif source and copyAppearance(source, findDefaultPart(tool)) then
             setStatus(tool.Name .. ": skin " .. skinName .. " applied (texture)")
@@ -3697,6 +3739,52 @@ skinTab:AddButton("Copy FULL Diagnostics", function()
     add("UserGrips(" .. #grips .. "): " .. table.concat(grips, " | "))
     add("")
 
+    local function dumpSkinAssetsDeep(skinName, prefix)
+        local n = norm(skinName)
+        local meshes = skinModules and skinModules:FindFirstChild("Meshes")
+        if meshes then
+            for _, child in ipairs(meshes:GetChildren()) do
+                if norm(child.Name) == n then
+                    add(prefix .. "MESHES/" .. child.Name .. " full contents:")
+                    for _, d in ipairs(child:GetDescendants()) do
+                        local extra = ""
+                        if d:IsA("BasePart") then
+                            extra = " size=" .. tostring(d.Size) .. " cf=" .. tostring(d.CFrame)
+                        end
+                        add(prefix .. "  [" .. d.ClassName .. "] " .. d.Name .. extra)
+                    end
+                end
+            end
+        end
+        local ss = skinAssets and skinAssets:FindFirstChild("SkinScripts")
+        if ss then
+            for _, child in ipairs(ss:GetChildren()) do
+                if norm(child.Name) == n then
+                    add(prefix .. "SKINSCRIPT " .. child.Name .. " class=" .. child.ClassName)
+                    pcall(function()
+                        add(prefix .. "  RunContext=" .. tostring(child.RunContext) .. " Disabled=" .. tostring(child.Disabled))
+                    end)
+                    pcall(function()
+                        local s = tostring(child.Source or "")
+                        add(prefix .. "  SourceLen=" .. #s)
+                        add(prefix .. "  Source: " .. s:sub(1, 4000))
+                    end)
+                end
+            end
+        end
+        local storage = skinAssets and skinAssets:FindFirstChild("SkinScriptsStorage")
+        if storage then
+            for _, child in ipairs(storage:GetChildren()) do
+                if norm(child.Name) == n then
+                    add(prefix .. "SKINSCRIPTSTORAGE/" .. child.Name .. ":")
+                    for _, d in ipairs(child:GetDescendants()) do
+                        add(prefix .. "  [" .. d.ClassName .. "] " .. d.Name)
+                    end
+                end
+            end
+        end
+    end
+
     add("--- ReplicatedStorage children ---")
     add(namesOf(ReplicatedStorage, 60))
     add("")
@@ -3853,6 +3941,7 @@ skinTab:AddButton("Copy FULL Diagnostics", function()
                             add("SkinSource: NIL")
                         end
                     end
+                    dumpSkinAssetsDeep(tsel, "  ")
                 end
                 for _, c in ipairs(tool:GetDescendants()) do
                     local extra = ""
