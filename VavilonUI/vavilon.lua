@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.7.5",
+    Version = "1.7.6",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2346,27 +2346,37 @@ end
 
 local GENERIC_SKIN_ANIM = "rbxassetid://8254762807"
 
+local function isMeshAnimName(dn)
+    if dn:find("char", 1, true) then return false end
+    return dn:find("knife", 1, true) ~= nil
+end
+
 local function findStorageAnim(skinName)
-    if not skinAssets then return nil end
+    if not skinAssets then return nil, nil end
     local storage = skinAssets:FindFirstChild("SkinScriptsStorage")
-    if not storage then return nil end
+    if not storage then return nil, nil end
     local n = norm(skinName)
     for _, c in ipairs(storage:GetChildren()) do
         if c:IsA("Folder") and norm(c.Name) == n then
-            local fallback = nil
+            local charId, equipId, meshId, fallback = nil, nil, nil, nil
             for _, d in ipairs(c:GetDescendants()) do
                 if d:IsA("Animation") then
                     local dn = norm(d.Name)
-                    if dn:find("knife", 1, true) or dn:find("equip", 1, true) then
-                        return d.AnimationId
+                    if dn:find("char", 1, true) then
+                        charId = charId or d.AnimationId
+                    elseif isMeshAnimName(dn) then
+                        meshId = meshId or d.AnimationId
+                    elseif dn:find("equip", 1, true) then
+                        equipId = equipId or d.AnimationId
+                    elseif not fallback then
+                        fallback = d.AnimationId
                     end
-                    if not fallback then fallback = d.AnimationId end
                 end
             end
-            return fallback
+            return charId or equipId or fallback or meshId, meshId
         end
     end
-    return nil
+    return nil, nil
 end
 
 local function findSkinAnim(skinName)
@@ -2577,17 +2587,23 @@ local function playStorageSounds(st, skinNorm)
         end
     end
     if not folder then return end
+    st.sfxAt = st.sfxAt or {}
+    local now = os.clock()
     pcall(function()
         for _, s in ipairs(folder:GetDescendants()) do
             if s:IsA("Sound") and s.SoundId ~= "" then
-                local copy = Instance.new("Sound")
-                copy.SoundId = s.SoundId
-                copy.Volume = s.Volume
-                copy.PlaybackSpeed = s.PlaybackSpeed
-                copy.Parent = workspace
-                copy:Play()
-                table.insert(st.sounds, copy)
-                copy.Ended:Connect(function() copy:Destroy() end)
+                local skey = "st:" .. s.SoundId
+                if not (st.sfxAt[skey] and now - st.sfxAt[skey] < 0.5) then
+                    st.sfxAt[skey] = now
+                    local copy = Instance.new("Sound")
+                    copy.SoundId = s.SoundId
+                    copy.Volume = s.Volume
+                    copy.PlaybackSpeed = s.PlaybackSpeed
+                    copy.Parent = workspace
+                    copy:Play()
+                    table.insert(st.sounds, copy)
+                    copy.Ended:Connect(function() copy:Destroy() end)
+                end
             end
         end
     end)
@@ -2645,16 +2661,77 @@ local function playSkinScriptSfx(st, skinName, kind)
     for _, list in pairs(groups) do
         picks[#picks + 1] = list[math.random(#list)]
     end
+    st.sfxAt = st.sfxAt or {}
+    local now = os.clock()
     for _, s in ipairs(picks) do
-        pcall(function()
-            local copy = Instance.new("Sound")
-            copy.SoundId = s.SoundId
-            copy.Volume = s.Volume
-            copy.PlaybackSpeed = s.PlaybackSpeed
-            copy.Parent = workspace
-            copy:Play()
-            table.insert(st.sounds, copy)
-            copy.Ended:Connect(function() copy:Destroy() end)
+        local skey = (wantEquip and "eq:" or "at:") .. norm(s.Name):gsub("%d+$", "")
+        if not (st.sfxAt[skey] and now - st.sfxAt[skey] < 0.5) then
+            st.sfxAt[skey] = now
+            pcall(function()
+                local copy = Instance.new("Sound")
+                copy.SoundId = s.SoundId
+                copy.Volume = s.Volume
+                copy.PlaybackSpeed = s.PlaybackSpeed
+                copy.Parent = workspace
+                copy:Play()
+                table.insert(st.sounds, copy)
+                copy.Ended:Connect(function() copy:Destroy() end)
+            end)
+        end
+    end
+end
+
+local function playCloneMeshAnim(st, skinNorm)
+    if not SkinState.PlayAnims then return end
+    if not skinAssets or not st then return end
+    if st.meshTrack then
+        pcall(function() st.meshTrack:Stop(0.2) end)
+        st.meshTrack = nil
+    end
+    local storage = skinAssets:FindFirstChild("SkinScriptsStorage")
+    if not storage then return end
+    local folder = nil
+    for _, c in ipairs(storage:GetChildren()) do
+        if c:IsA("Folder") and norm(c.Name) == skinNorm then
+            folder = c
+            break
+        end
+    end
+    if not folder then return end
+    local meshId = nil
+    for _, d in ipairs(folder:GetDescendants()) do
+        if d:IsA("Animation") and isMeshAnimName(norm(d.Name)) then
+            meshId = d.AnimationId
+            break
+        end
+    end
+    if not meshId then return end
+    local animator = nil
+    for _, clone in ipairs(st.clones or {}) do
+        for _, d in ipairs(clone:GetDescendants()) do
+            if d:IsA("Animator") then
+                animator = d
+                break
+            end
+        end
+        if animator then break end
+    end
+    if not animator then return end
+    local ok, track = pcall(function()
+        local anim = Instance.new("Animation")
+        anim.AnimationId = meshId
+        local t = animator:LoadAnimation(anim)
+        anim:Destroy()
+        return t
+    end)
+    if ok and track then
+        track.Looped = true
+        track:Play()
+        st.meshTrack = track
+        table.insert(st.tracks, track)
+        track.Ended:Once(function()
+            if st.meshTrack == track then st.meshTrack = nil end
+            track:Destroy()
         end)
     end
 end
@@ -2663,6 +2740,7 @@ local function playSkinAnimAndSound(st, skinNorm, humanoid)
     if not SkinState.PlayAnims then return end
     playStorageSounds(st, skinNorm)
     pcall(playSkinScriptSfx, st, skinNorm, "equip")
+    pcall(playCloneMeshAnim, st, skinNorm)
     local data = KNIFE_ANIMS[skinNorm]
     if not data then
         local animId = findSkinAnim(skinNorm)
@@ -2698,12 +2776,18 @@ local function playSkinAnimAndSound(st, skinNorm, humanoid)
         end
     end
     if data.Sound then
-        local sound = Instance.new("Sound")
-        sound.SoundId = data.Sound
-        sound.Parent = workspace
-        sound:Play()
-        table.insert(st.sounds, sound)
-        sound.Ended:Connect(function() sound:Destroy() end)
+        st.sfxAt = st.sfxAt or {}
+        local now = os.clock()
+        local skey = "kn:" .. tostring(data.Sound)
+        if not (st.sfxAt[skey] and now - st.sfxAt[skey] < 0.5) then
+            st.sfxAt[skey] = now
+            local sound = Instance.new("Sound")
+            sound.SoundId = data.Sound
+            sound.Parent = workspace
+            sound:Play()
+            table.insert(st.sounds, sound)
+            sound.Ended:Connect(function() sound:Destroy() end)
+        end
     end
 end
 
@@ -3538,14 +3622,6 @@ local function applyToolSkins(tool)
         tool:SetAttribute("_vavilonHooked", true)
         tool.Equipped:Connect(function()
             task.defer(function()
-                local st = toolState[tool]
-                if st and st.skinNorm and (KNIFE_ANIMS[st.skinNorm] or findSkinAnim(st.skinNorm)) then
-                    local character = tool.Parent
-                    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-                    if humanoid then
-                        pcall(playSkinAnimAndSound, st, st.skinNorm, humanoid)
-                    end
-                end
                 applyToolSkins(tool)
             end)
         end)
