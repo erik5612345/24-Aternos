@@ -534,9 +534,14 @@ function VavilonUI.CreateWindow(config)
         end
     end)
 
+    local closePickerRef
+
     function window:SetVisible(state)
         window.Visible = state and true or false
         main.Visible = window.Visible
+        if not window.Visible and closePickerRef then
+            pcall(closePickerRef)
+        end
         if window.Visible then
             main.BackgroundTransparency = 1
             tween(main, 0.18, { BackgroundTransparency = 0 })
@@ -611,6 +616,7 @@ function VavilonUI.CreateWindow(config)
             pickerGui = nil
         end
     end
+    closePickerRef = closeColorPicker
 
     local function openColorPicker(startHex, onPick)
         closeColorPicker()
@@ -623,7 +629,8 @@ function VavilonUI.CreateWindow(config)
         holder.BackgroundColor3 = theme().Panel
         holder.BorderSizePixel = 0
         holder.ZIndex = 200
-        holder.Parent = screenGui
+        holder.Parent = main
+        pickerGui = holder
         corner(holder, 12)
 
         local holderStroke = Instance.new("UIStroke")
@@ -3719,15 +3726,30 @@ end
 -- ------------------------------------------------------------
 -- 6) ВКЛАДКА THEME (15 тем) — готово, менять не нужно
 -- ------------------------------------------------------------
-local themeTab = win:AddTab("Theme")
-themeTab:AddSection("Choose a Theme")
+local settingsTab = win:AddTab("Settings")
+
+settingsTab:AddSection("Interface")
+
+settingsTab:AddToggle("UI Sounds", VavilonUI.SoundsEnabled, function(v)
+    VavilonUI.SoundsEnabled = v
+end, "ui:sounds").OnSet = function(v)
+    VavilonUI.SoundsEnabled = v
+end
+
+settingsTab:AddKeybind("UI Toggle Key", window.ToggleKey, function(v)
+    window.ToggleKey = v
+end, "ui:toggle_key").OnSet = function(v)
+    window.ToggleKey = v
+end
+
+settingsTab:AddSection("Choose a Theme")
 for _, name in ipairs(VavilonUI:GetThemeList()) do
-    themeTab:AddButton(name, function()
+    settingsTab:AddButton(name, function()
         VavilonUI.SetTheme(name)
     end)
 end
 
-themeTab:AddSection("Custom Colors")
+settingsTab:AddSection("Custom Colors")
 
 local function themeHexToColor(hex)
     local clean = tostring(hex or ""):gsub("#", "")
@@ -3756,13 +3778,13 @@ local function applyStrokeOverride(hex)
     VavilonUI.SetTheme(VavilonUI.CurrentTheme)
 end
 
-themeTab:AddColor("Text Color", "#FFFFFF", applyTextOverride, "theme:text_color").OnSet = applyTextOverride
+settingsTab:AddColor("Text Color", "#FFFFFF", applyTextOverride, "theme:text_color").OnSet = applyTextOverride
 
-themeTab:AddColor("Accent Color", "#FFFFFF", applyAccentOverride, "theme:accent_color").OnSet = applyAccentOverride
+settingsTab:AddColor("Accent Color", "#FFFFFF", applyAccentOverride, "theme:accent_color").OnSet = applyAccentOverride
 
-themeTab:AddColor("Stroke Color", "#D4AF37", applyStrokeOverride, "theme:stroke_color").OnSet = applyStrokeOverride
+settingsTab:AddColor("Stroke Color", "#D4AF37", applyStrokeOverride, "theme:stroke_color").OnSet = applyStrokeOverride
 
-themeTab:AddButton("Reset Custom Colors", function()
+settingsTab:AddButton("Reset Custom Colors", function()
     VavilonUI.TextOverride = nil
     VavilonUI.AccentOverride = nil
     VavilonUI.StrokeOverride = nil
