@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.7.2",
+    Version = "1.7.3",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2449,14 +2449,22 @@ local GUN_STORAGE_TOKENS = {
     ["rpg"] = { "rpg", "rocket", "launcher" },
 }
 
-local function storageModelAllowed(modelName, toolName)
+local function storageModelAllowed(modelName, toolName, skinName)
     local mode = SkinState.StorageExtras or "Auto"
     if mode ~= "Auto" then return true end
     local t = norm(toolName or "")
-    if t:find("knife", 1, true) then return false end
+    local m = norm(modelName)
+    if t:find("knife", 1, true) then
+        if m:find("knife", 1, true) or m:find("karambit", 1, true) or m:find("rig", 1, true) then
+            return true
+        end
+        if skinName and m == norm(skinName) then
+            return true
+        end
+        return false
+    end
     local tokens = GUN_STORAGE_TOKENS[t]
     if not tokens then return true end
-    local m = norm(modelName)
     for _, tok in ipairs(tokens) do
         if m:find(tok, 1, true) then return true end
     end
@@ -2482,8 +2490,24 @@ local function applyStorageExtras(st, skinName, attachPart, toolName)
     end
     if not (basePart and basePart:IsA("BasePart")) then return end
     local baseCF = basePart.CFrame
+    local allowed = {}
     for _, model in ipairs(folder:GetChildren()) do
-        if model:IsA("Model") and storageModelAllowed(model.Name, toolName) then
+        if model:IsA("Model") and storageModelAllowed(model.Name, toolName, skinName) then
+            table.insert(allowed, model)
+        end
+    end
+    if #allowed > 1 then
+        local wantRGB = n:find("rgb", 1, true) ~= nil
+        local pref = {}
+        for _, model in ipairs(allowed) do
+            local isRGB = norm(model.Name):find("rgb", 1, true) ~= nil
+            if isRGB == wantRGB then
+                table.insert(pref, model)
+            end
+        end
+        if #pref > 0 then allowed = pref end
+    end
+    for _, model in ipairs(allowed) do
             pcall(function()
                 local copy = model:Clone()
                 copy.Name = "_skinclone"
@@ -2537,7 +2561,6 @@ local function applyStorageExtras(st, skinName, attachPart, toolName)
                     end
                 end
             end)
-        end
     end
 end
 
@@ -2619,17 +2642,27 @@ local function weldSkinToAnchor(st, clone, anchor, offset)
             return true
         end
     elseif clone:IsA("BasePart") then
-        clone.CanCollide = false
-        clone.CanQuery = false
-        clone.CanTouch = false
-        clone.Massless = true
-        clone.Anchored = false
-        clone.Parent = anchor
+        local function harden(p)
+            p.CanCollide = false
+            p.CanQuery = false
+            p.CanTouch = false
+            p.Massless = true
+            p.Anchored = false
+        end
+        harden(clone)
+        for _, d in ipairs(clone:GetDescendants()) do
+            if d:IsA("BasePart") then
+                harden(d)
+            elseif d:IsA("BaseScript") then
+                d.Disabled = true
+            end
+        end
         local weld = Instance.new("Weld")
         weld.Part0 = anchor
         weld.Part1 = clone
-        weld.C0 = offset
+        weld.C0 = offset or CFrame.new()
         weld.Parent = clone
+        clone.Parent = anchor
         table.insert(st.welds, weld)
         table.insert(st.clones, clone)
         return true
@@ -2908,14 +2941,32 @@ local function applyKnifeSkin(tool, skinName)
     local skinNorm = norm(skinName)
     local skinData = knifeSkinData(skinName)
 
+    local autoAnchorCF = nil
+    pcall(function()
+        local sourceHandleR = nil
+        for _, d in ipairs(source:GetDescendants()) do
+            if d.Name == "Handle.R" and d:IsA("BasePart") then
+                sourceHandleR = d
+                break
+            end
+        end
+        if sourceHandleR then
+            local srcCF = source:IsA("BasePart") and source.CFrame or source:GetPivot()
+            local relHR = srcCF:ToObjectSpace(sourceHandleR.CFrame)
+            if relHR.Position.Magnitude < 3 then
+                autoAnchorCF = relHR:Inverse()
+            end
+        end
+    end)
+
     local st = { welds = {}, sounds = {}, clones = {}, scripts = {}, tracks = {}, hidden = {} }
     st.skinNorm = skinNorm
     toolState[tool] = st
 
-    if KNIFE_ANIMS[skinNorm] then
+    if KNIFE_ANIMS[skinNorm] or autoAnchorCF then
         local rightHand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
         if not rightHand then return end
-        local animOffset = KNIFE_OFFSETS[skinNorm]
+        local animOffset = KNIFE_OFFSETS[skinNorm] or autoAnchorCF
         local offset = animOffset and (animOffset * userKnifeOffset(skinNorm)) or nil
         local anchor = Instance.new("Part")
         anchor.Name = "Handle.R"
@@ -3790,6 +3841,20 @@ skinTab:AddButton("Reset Grip For This Skin", function()
     USER_KNIFE_OFFSETS[currentKnifeSkinNorm()] = nil
     saveKnifeGrips()
     applyGripNow()
+end)
+
+skinTab:AddButton("Flip Skin 180", function()
+    local key = currentKnifeSkinNorm()
+    if key == "default" then
+        setStatus("Select a skin first")
+        return
+    end
+    local e = USER_KNIFE_OFFSETS[key]
+    local cur = e and e[5] or 0
+    local nv = cur + 180
+    if nv > 180 then nv = nv - 360 end
+    setGripComponent(5, nv)
+    setStatus("Rot Y set to " .. nv)
 end)
 
 for _, gunName in ipairs(GUN_NAMES) do
