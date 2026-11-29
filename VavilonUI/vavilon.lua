@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.7.6",
+    Version = "1.7.7",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2599,7 +2599,7 @@ local function playStorageSounds(st, skinNorm)
                     copy.SoundId = s.SoundId
                     copy.Volume = s.Volume
                     copy.PlaybackSpeed = s.PlaybackSpeed
-                    copy.Parent = workspace
+                    copy.Parent = st.host or workspace
                     copy:Play()
                     table.insert(st.sounds, copy)
                     copy.Ended:Connect(function() copy:Destroy() end)
@@ -2672,7 +2672,7 @@ local function playSkinScriptSfx(st, skinName, kind)
                 copy.SoundId = s.SoundId
                 copy.Volume = s.Volume
                 copy.PlaybackSpeed = s.PlaybackSpeed
-                copy.Parent = workspace
+                copy.Parent = st.host or workspace
                 copy:Play()
                 table.insert(st.sounds, copy)
                 copy.Ended:Connect(function() copy:Destroy() end)
@@ -2684,10 +2684,7 @@ end
 local function playCloneMeshAnim(st, skinNorm)
     if not SkinState.PlayAnims then return end
     if not skinAssets or not st then return end
-    if st.meshTrack then
-        pcall(function() st.meshTrack:Stop(0.2) end)
-        st.meshTrack = nil
-    end
+    if st.meshTrack and st.meshTrack.IsPlaying then return end
     local storage = skinAssets:FindFirstChild("SkinScriptsStorage")
     if not storage then return end
     local folder = nil
@@ -2706,6 +2703,10 @@ local function playCloneMeshAnim(st, skinNorm)
         end
     end
     if not meshId then return end
+    if st.meshTrack then
+        pcall(function() st.meshTrack:Stop(0.2) end)
+        st.meshTrack = nil
+    end
     local animator = nil
     for _, clone in ipairs(st.clones or {}) do
         for _, d in ipairs(clone:GetDescendants()) do
@@ -2752,7 +2753,7 @@ local function playSkinAnimAndSound(st, skinNorm, humanoid)
         animator = Instance.new("Animator")
         animator.Parent = humanoid
     end
-    if data.Anim then
+    if data.Anim and not (st.track and st.track.IsPlaying) then
         if st.track then
             pcall(function() st.track:Stop() end)
             pcall(function() st.track:Destroy() end)
@@ -2783,7 +2784,7 @@ local function playSkinAnimAndSound(st, skinNorm, humanoid)
             st.sfxAt[skey] = now
             local sound = Instance.new("Sound")
             sound.SoundId = data.Sound
-            sound.Parent = workspace
+            sound.Parent = st.host or workspace
             sound:Play()
             table.insert(st.sounds, sound)
             sound.Ended:Connect(function() sound:Destroy() end)
@@ -3142,6 +3143,7 @@ local function applyKnifeSkin(tool, skinName)
 
     local st = { welds = {}, sounds = {}, clones = {}, scripts = {}, tracks = {}, hidden = {} }
     st.skinNorm = skinNorm
+    st.host = tool:FindFirstChild("Handle")
     toolState[tool] = st
 
     if KNIFE_ANIMS[skinNorm] or autoAnchorCF then
@@ -3549,6 +3551,7 @@ local function applyGunSkin(tool, skinName)
     clearTool(tool)
     local st = { welds = {}, sounds = {}, clones = {}, scripts = {}, tracks = {}, hidden = {} }
     st.skinNorm = norm(skinName)
+    st.host = tool:FindFirstChild("Handle")
     toolState[tool] = st
     if skinName ~= "Default" then
         local source = getGunMesh(tool, skinName)
@@ -4717,6 +4720,44 @@ skinTab:AddButton("Copy Captured Skin References", function()
     if setclipboard then setclipboard(text) end
     print(text)
     setStatus("Captured " .. n .. " skin references copied")
+end)
+
+skinTab:AddButton("Copy Skin Engine Source", function()
+    local lines = {}
+    local function add(s) lines[#lines + 1] = tostring(s) end
+    add("===== VAVILON SKIN ENGINE SOURCE " .. tostring(VavilonUI.Version) .. " =====")
+    local targets = {}
+    local sf = skinAssets and skinAssets:FindFirstChild("SkinsFunctionality")
+    if sf then targets[#targets + 1] = { "SkinAssets/SkinsFunctionality", sf } end
+    local reload = skinAssets and skinAssets:FindFirstChild("SkinReloadModule")
+    local candy = reload and reload:FindFirstChild("Candy")
+    if candy then targets[#targets + 1] = { "SkinAssets/SkinReloadModule/Candy", candy } end
+    local sm = ReplicatedStorage and ReplicatedStorage:FindFirstChild("SkinModules")
+    if sm then targets[#targets + 1] = { "ReplicatedStorage/SkinModules", sm } end
+    if ReplicatedStorage then
+        for _, name in ipairs({ "MainModule", "RemoteFunction" }) do
+            local m = ReplicatedStorage:FindFirstChild(name)
+            if m and m:IsA("ModuleScript") then targets[#targets + 1] = { "ReplicatedStorage/" .. name, m } end
+        end
+    end
+    for _, t in ipairs(targets) do
+        local label, node = t[1], t[2]
+        local ok, source = pcall(function() return node.Source end)
+        local len = ok and source and #source or -1
+        add("--- " .. label .. " [" .. node.ClassName .. "] SourceLen=" .. tostring(len) .. " ---")
+        if ok and source and #source > 0 then
+            add(source)
+        else
+            add("(source not readable)")
+        end
+    end
+    local text = table.concat(lines, "\n")
+    if setclipboard then setclipboard(text) end
+    print(("SKIN ENGINE SOURCE len=%d"):format(#text))
+    for i = 1, #lines, 40 do
+        print(table.concat(lines, "\n", i, math.min(i + 39, #lines)))
+    end
+    setStatus("Skin engine source copied (" .. #targets .. " modules)")
 end)
 
 skinTab:AddButton("Copy DEEP Dump (current skin)", function()
