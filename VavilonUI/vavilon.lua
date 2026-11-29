@@ -43,7 +43,7 @@ local THEMES = {
 }
 
 local VavilonUI = {
-    Version = "1.6.1",
+    Version = "1.6.3",
     Themes = THEMES,
     CurrentTheme = "Midnight",
     SoundsEnabled = true,
@@ -2104,6 +2104,18 @@ local KNIFE_ANIMS = {
     ["reddagger"] = { Anim = "rbxassetid://17825008844", Sound = "rbxassetid://17822952417" },
 }
 
+local KNIFE_OFFSETS = {
+    ["goldenagetanto"] = CFrame.new(0, -0.2, -1.2) * CFrame.Angles(math.rad(90), math.rad(263.7), math.rad(180)),
+    ["gpo-knife"] = CFrame.new(0, -0.32, -1.07) * CFrame.Angles(math.rad(90), math.rad(-97.4), math.rad(90)),
+    ["gpo-knifeprestige"] = CFrame.new(0, -0.32, -1.07) * CFrame.Angles(math.rad(90), math.rad(-97.4), math.rad(90)),
+    ["heaven"] = CFrame.new(-0.02, -0.82, 0.2) * CFrame.Angles(math.rad(64.42), math.rad(3.79), math.rad(0)),
+    ["lovekukri"] = CFrame.new(-0.14, 0.14, -1.62) * CFrame.Angles(math.rad(-90), math.rad(180), math.rad(-4.97)),
+    ["purpledagger"] = CFrame.new(-0.13, -0.24, -1.8) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
+    ["bluedagger"] = CFrame.new(-0.13, -0.24, -1.8) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
+    ["greendagger"] = CFrame.new(-0.13, -0.24, -1.07) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
+    ["reddagger"] = CFrame.new(-0.13, -0.24, -1.07) * CFrame.Angles(math.rad(89.05), math.rad(96.63), math.rad(180)),
+}
+
 local KNIFE_FINE_OFFSETS = {}
 
 local ELECTRIC_OFFSET = CFrame.new(-0.00207519531, 0.0318723917, 0.0401077271, 0, 0, -1, 0, 1, 0, 1, 0, 0)
@@ -2568,6 +2580,47 @@ local function applyKnifeSkin(tool, skinName)
     local st = { welds = {}, sounds = {}, clones = {}, hidden = {} }
     st.skinNorm = skinNorm
     toolState[tool] = st
+
+    if KNIFE_ANIMS[skinNorm] then
+        local rightHand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
+        if not rightHand then return end
+        local animOffset = KNIFE_OFFSETS[skinNorm]
+        local offset = animOffset and (animOffset * userKnifeOffset(skinNorm)) or nil
+        local anchor = Instance.new("Part")
+        anchor.Name = "Handle.R"
+        anchor.Transparency = 1
+        anchor.CanCollide = false
+        anchor.CanQuery = false
+        anchor.CanTouch = false
+        anchor.Anchored = false
+        anchor.Massless = true
+        anchor.Size = Vector3.new(0.001, 0.001, 0.001)
+        local default = tool:FindFirstChild("Default")
+        anchor.Parent = default or tool
+
+        local motor = Instance.new("Motor6D")
+        motor.Name = "Handle.R"
+        motor.Part0 = rightHand
+        motor.Part1 = anchor
+        motor.Parent = anchor
+
+        local clone = source:Clone()
+        clone.Name = skinNorm
+        clone:SetAttribute("_skinclone", true)
+        for _, s in ipairs(clone:GetDescendants()) do
+            if s:IsA("BaseScript") then s.Disabled = true end
+        end
+        local okAnim = weldSkinToAnchor(st, clone, anchor, offset)
+        if okAnim then
+            st.hidden = hideToolParts(tool, clone)
+            setStatus("KNIFE: " .. skinName .. " applied (animated)")
+        else
+            anchor:Destroy()
+            warn("[Vavilon Skins] special weld failed: " .. skinNorm)
+        end
+        playSkinAnimAndSound(st, skinNorm, humanoid)
+        return
+    end
 
     local defaultPart = findDefaultPart(tool)
     if not defaultPart then
@@ -3550,6 +3603,170 @@ skinTab:AddButton("Copy Skin Diagnostics", function()
     if setclipboard then setclipboard(text) end
     print(text)
     setStatus("Diagnostics copied - paste it in chat")
+end)
+
+skinTab:AddButton("Copy FULL Diagnostics", function()
+    local lines = {}
+    local function add(s) lines[#lines + 1] = tostring(s) end
+    local function namesOf(inst, limit)
+        local out = {}
+        if inst then
+            for _, c in ipairs(inst:GetChildren()) do
+                out[#out + 1] = c.Name .. "[" .. c.ClassName .. "]"
+            end
+        end
+        if limit and #out > limit then
+            return table.concat(out, ", ", 1, limit) .. " (+ " .. (#out - limit) .. " more)"
+        end
+        return table.concat(out, ", ")
+    end
+
+    add("===== VAVILON FULL DIAG " .. tostring(VavilonUI.Version) .. " =====")
+    add("PlacementMode: " .. tostring(SkinState.KnifePlacement))
+    add("SkinsEnabled=" .. tostring(SkinState.Enabled) .. " PlayAnims=" .. tostring(SkinState.PlayAnims))
+    add("CustomSound=" .. tostring(SkinState.CustomSoundEnabled) .. " preset=" .. tostring(SkinState.CustomPreset) .. " id=" .. tostring(SkinState.CustomSoundId))
+    add("HitSound=" .. tostring(SkinState.HitSoundEnabled) .. " preset=" .. tostring(SkinState.HitPreset) .. " id=" .. tostring(SkinState.HitCustomId))
+    add("Selection:")
+    for k, v in pairs(SkinState.Selection) do
+        add("  " .. tostring(k) .. " = " .. tostring(v))
+    end
+    local grips = {}
+    for k, e in pairs(USER_KNIFE_OFFSETS) do
+        grips[#grips + 1] = tostring(k) .. ": " .. table.concat(e, ", ")
+    end
+    add("UserGrips(" .. #grips .. "): " .. table.concat(grips, " | "))
+    add("")
+
+    add("--- ReplicatedStorage children ---")
+    add(namesOf(ReplicatedStorage, 60))
+    add("")
+
+    add("--- SkinModules children ---")
+    add(namesOf(skinModules, 60))
+    add("")
+
+    if knivesFolder then
+        local all = knivesFolder:GetChildren()
+        add("--- Knives (" .. #all .. ") ---")
+        local ns = {}
+        for _, c in ipairs(all) do
+            ns[#ns + 1] = c.Name .. "[" .. c.ClassName .. "]"
+        end
+        add(table.concat(ns, ", "))
+        add("")
+    end
+    if meshesFolder then
+        local all = meshesFolder:GetChildren()
+        add("--- Meshes (" .. #all .. ") ---")
+        local ns = {}
+        for _, c in ipairs(all) do
+            ns[#ns + 1] = c.Name .. "[" .. c.ClassName .. "]"
+        end
+        add(table.concat(ns, ", "))
+        add("")
+    end
+    local gm = skinModules and skinModules:FindFirstChild("GunModels")
+    if gm then
+        add("--- GunModels ---")
+        local ns = {}
+        for _, c in ipairs(gm:GetChildren()) do
+            ns[#ns + 1] = c.Name .. "[" .. c.ClassName .. "]"
+        end
+        add(table.concat(ns, ", "))
+        add("")
+    end
+    if skinAssets then
+        add("--- SkinAssets ---")
+        add(namesOf(skinAssets, 40))
+        local gss = skinAssets:FindFirstChild("GunShootSounds")
+        if gss then
+            add("--- GunShootSounds ---")
+            for _, c in ipairs(gss:GetChildren()) do
+                local ids = {}
+                for _, s in ipairs(c:GetDescendants()) do
+                    if s:IsA("Sound") then ids[#ids + 1] = tostring(s.SoundId) end
+                end
+                add("  " .. c.Name .. ": " .. table.concat(ids, ", "))
+            end
+        end
+        add("")
+    end
+    if weaponSkinsModule then
+        add("--- weaponSkinsModule (all entries) ---")
+        for k, v in pairs(weaponSkinsModule) do
+            if type(v) == "table" then
+                local sub = {}
+                for k2, v2 in pairs(v) do
+                    sub[#sub + 1] = tostring(k2) .. "=" .. tostring(v2) .. "(" .. type(v2) .. ")"
+                end
+                add("  " .. tostring(k) .. ": { " .. table.concat(sub, "; ") .. " }")
+            else
+                add("  " .. tostring(k) .. " = " .. tostring(v) .. " (" .. type(v) .. ")")
+            end
+        end
+        add("")
+    end
+    add("--- KNIFE_ANIMS known ---")
+    for k, v in pairs(KNIFE_ANIMS) do
+        add("  " .. tostring(k) .. " anim=" .. tostring(v.Anim) .. " sound=" .. tostring(v.Sound))
+    end
+    add("")
+
+    local character = LocalPlayer.Character
+    if not character then
+        add("NO CHARACTER")
+    else
+        add("--- CHARACTER " .. character.Name .. " ---")
+        for _, c in ipairs(character:GetChildren()) do
+            add("  [" .. c.ClassName .. "] " .. c.Name)
+        end
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+        if animator then
+            add("--- Playing animation tracks ---")
+            for _, t in ipairs(animator:GetPlayingAnimationTracks()) do
+                add("  " .. t.Name .. " id=" .. t.Animation.AnimationId)
+            end
+        end
+        local animate = character:FindFirstChild("Animate")
+        if animate then
+            add("--- Animate script anims ---")
+            for _, d in ipairs(animate:GetDescendants()) do
+                if d:IsA("Animation") then
+                    add("  " .. tostring(d.Parent and d.Parent.Name) .. ": " .. d.AnimationId)
+                end
+            end
+        end
+        add("")
+        for _, tool in ipairs(character:GetChildren()) do
+            if tool:IsA("Tool") then
+                add("--- TOOL [" .. tool.Name .. "] ---")
+                pcall(function() add("Grip: " .. tostring(tool.Grip)) end)
+                add("RequiresHandle=" .. tostring(tool.RequiresHandle))
+                for _, c in ipairs(tool:GetDescendants()) do
+                    local extra = ""
+                    if c:IsA("BasePart") then
+                        extra = " size=" .. tostring(c.Size) .. " cf=" .. tostring(c.CFrame)
+                    elseif c:IsA("Sound") then
+                        extra = " id=" .. tostring(c.SoundId) .. " vol=" .. tostring(c.Volume)
+                    elseif c:IsA("Motor6D") or c:IsA("Weld") then
+                        extra = " P0=" .. (c.Part0 and c.Part0.Name or "?") .. " P1=" .. (c.Part1 and c.Part1.Name or "?") .. " C0=" .. tostring(c.C0) .. " C1=" .. tostring(c.C1)
+                    end
+                    add("  [" .. c.ClassName .. "] " .. c.Name .. extra)
+                end
+                local st = toolState[tool]
+                if st then
+                    add("  toolState: skinNorm=" .. tostring(st.skinNorm) .. " clones=" .. #st.clones .. " welds=" .. #st.welds)
+                end
+                add("")
+            end
+        end
+    end
+
+    local text = table.concat(lines, "\n")
+    if setclipboard then setclipboard(text) end
+    print(text)
+    setStatus("FULL diagnostics copied - paste in chat")
 end)
 
 skinTab:AddButton("Preview Selected Sound", function()
