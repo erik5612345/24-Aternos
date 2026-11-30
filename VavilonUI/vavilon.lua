@@ -3352,9 +3352,9 @@ local function applyKnifeSkin(tool, skinName)
     local ourHandle = tool:FindFirstChild("Handle")
     local defaultPart = findDefaultPart(tool)
     local rightHand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-    local baseAnchor = (ourHandle and ourHandle:IsA("BasePart")) and ourHandle or defaultPart
+    local baseAnchor = rightHand or ((ourHandle and ourHandle:IsA("BasePart")) and ourHandle or defaultPart)
     if not baseAnchor then
-        setStatus(tool.Name .. ": no Handle/Default part")
+        setStatus(tool.Name .. ": no RightHand/Handle")
         return
     end
 
@@ -3389,14 +3389,8 @@ local function applyKnifeSkin(tool, skinName)
         return
     end
 
-    -- Технические имена пустышек, которые должны оставаться невидимыми
-    local invisibleNames = {
-        handle = true, rootpart = true, part = true, vfxpart = true,
-        hitpart = true, hitbox = true, anchor = true, main = true
-    }
-
     local allParts = {}
-    local visibleMeshes = {}
+    local meshParts = {}
     for _, d in ipairs(clone:GetDescendants()) do
         if d:IsA("BasePart") then
             d.CanCollide = false
@@ -3405,25 +3399,28 @@ local function applyKnifeSkin(tool, skinName)
             d.Massless = true
             d.Anchored = false
             table.insert(allParts, d)
-
-            local lowName = string.lower(d.Name)
-            local isAura = string.find(lowName, "aura", 1, true) or string.find(lowName, "range", 1, true) or string.find(lowName, "particle", 1, true)
-            if not invisibleNames[lowName] and not isAura then
-                -- Возвращаем видимость скинам вроде Boxcutter, которые в шаблоне имеют Transparency = 1
-                if d:IsA("MeshPart") or #allParts == 1 then
-                    if d.Transparency >= 0.95 then
-                        d.Transparency = 0
-                    end
-                end
-                if d.Transparency < 0.95 then
-                    table.insert(visibleMeshes, d)
-                end
+            if d:IsA("MeshPart") then
+                table.insert(meshParts, d)
             end
         elseif d:IsA("BaseScript") then
             d.Disabled = true
         end
     end
 
+    -- 1. Включаем видимость всех скрытых в шаблоне мешей (Blue Marker, Boxcutter и др.)
+    local targetList = (#meshParts > 0) and meshParts or allParts
+    local visibleMeshes = {}
+    for _, p in ipairs(targetList) do
+        local lowName = string.lower(p.Name)
+        local isTech = (lowName == "handle.r" or lowName == "rootpart" or lowName == "handle" or lowName == "vfxpart")
+        local isAura = string.find(lowName, "aura", 1, true) or string.find(lowName, "range", 1, true) or string.find(lowName, "hitbox", 1, true)
+        if not isTech and not isAura then
+            if p.Transparency >= 0.95 then
+                p.Transparency = 0
+            end
+            table.insert(visibleMeshes, p)
+        end
+    end
     if #visibleMeshes == 0 then
         for _, p in ipairs(allParts) do
             p.Transparency = 0
@@ -3431,81 +3428,116 @@ local function applyKnifeSkin(tool, skinName)
         end
     end
 
-    local rootPart = clone:FindFirstChild("RootPart", true)
-        or clone:FindFirstChild("Handle", true)
-        or clone:FindFirstChild("Part", true)
-        or visibleMeshes
-        or allParts
+    local userOff = userKnifeOffset(skinNorm)
 
-    pcall(function() clone.PrimaryPart = rootPart end)
+    -- 2. Проверяем эталонный узел правой руки Handle.R (как у Kingpin, Block и др.)
+    local handleR = clone:FindFirstChild("Handle.R", true)
+    local rootPart = clone:FindFirstChild("RootPart", true)
 
     local hasInternalJoints = (clone:FindFirstChildWhichIsA("Motor6D", true) ~= nil)
         or (clone:FindFirstChildWhichIsA("Weld", true) ~= nil)
         or (clone:FindFirstChildWhichIsA("WeldConstraint", true) ~= nil)
 
-    local userOff = userKnifeOffset(skinNorm)
+    if handleR and handleR:IsA("BasePart") then
+        pcall(function() clone.PrimaryPart = handleR end)
+        local handCF = rightHand and rightHand.CFrame or baseAnchor.CFrame
+        local targetCF = handCF * userOff
+        local rInv = handleR.CFrame:Inverse()
+        for _, p in ipairs(allParts) do
+            p.CFrame = targetCF * (rInv * p.CFrame)
+        end
 
-    -- Вычисляем реальный центр видимой модели, чтобы скин не левитировал в 2 метрах перед рукой
-    local minV = Vector3.new(math.huge, math.huge, math.huge)
-    local maxV = Vector3.new(-math.huge, -math.huge, -math.huge)
-    for _, p in ipairs(visibleMeshes) do
-        local cf = p.CFrame
-        local hs = p.Size * 0.5
-        for _, sx in ipairs({-1, 1}) do
-            for _, sy in ipairs({-1, 1}) do
-                for _, sz in ipairs({-1, 1}) do
-                    local wp = cf:PointToWorldSpace(Vector3.new(hs.X * sx, hs.Y * sy, hs.Z * sz))
-                    minV = Vector3.new(math.min(minV.X, wp.X), math.min(minV.Y, wp.Y), math.min(minV.Z, wp.Z))
-                    maxV = Vector3.new(math.max(maxV.X, wp.X), math.max(maxV.Y, wp.Y), math.max(maxV.Z, wp.Z))
+        local w = Instance.new("Weld")
+        w.Name = "_skinclone_HandRWeld"
+        w.Part0 = rightHand or baseAnchor
+        w.Part1 = handleR
+        w.C0 = userOff
+        w.C1 = CFrame.new()
+        w.Parent = handleR
+        table.insert(st.welds, w)
+
+        if not hasInternalJoints then
+            for _, p in ipairs(allParts) do
+                if p ~= handleR then
+                    local rel = rInv * p.CFrame
+                    local pw = Instance.new("Weld")
+                    pw.Name = "_skinclone"
+                    pw.Part0 = handleR
+                    pw.Part1 = p
+                    pw.C0 = rel
+                    pw.C1 = CFrame.new()
+                    pw.Parent = p
+                    table.insert(st.welds, pw)
                 end
             end
         end
-    end
-    local visualCenterWorld = (minV + maxV) * 0.5
-    local rootToVisualCenter = rootPart.CFrame:PointToObjectSpace(visualCenterWorld)
-
-    -- Базовая точка хвата в ладони персонажа
-    local handGripCF = baseAnchor.CFrame
-    if rightHand then
-        local gripAtt = rightHand:FindFirstChild("RightGripAttachment")
-        if gripAtt and gripAtt:IsA("Attachment") then
-            handGripCF = rightHand.CFrame * gripAtt.CFrame
-        else
-            handGripCF = rightHand.CFrame * CFrame.new(0, -1, 0) * CFrame.Angles(-math.pi * 0.5, 0, 0)
-        end
-    end
-
-    -- Компенсируем смещение от RootPart до центра меша, чтобы рукоятка лежала ровно в ладони
-    local centerFix = CFrame.new(-rootToVisualCenter * 0.65)
-    local finalOffset = baseAnchor.CFrame:ToObjectSpace(handGripCF) * centerFix * userOff
-    local targetCF = baseAnchor.CFrame * finalOffset
-
-    local rootInv = rootPart.CFrame:Inverse()
-    for _, p in ipairs(allParts) do
-        local rel = rootInv * p.CFrame
-        p.CFrame = targetCF * rel
-    end
-
-    if hasInternalJoints then
-        local w = Instance.new("Weld")
-        w.Name = "_skinclone_RootWeld"
-        w.Part0 = baseAnchor
-        w.Part1 = rootPart
-        w.C0 = finalOffset
-        w.C1 = CFrame.new()
-        w.Parent = rootPart
-        table.insert(st.welds, w)
     else
+        -- 3. Для остальных ригов (RootPart) и обычных ножей: выравниваем рукоятку в центре кулака острием вперед
+        local anchorNode = rootPart
+            or clone:FindFirstChild("Handle", true)
+            or clone:FindFirstChild("Part", true)
+            or visibleMeshes[1]
+            or allParts[1]
+
+        pcall(function() clone.PrimaryPart = anchorNode end)
+
+        local minV = Vector3.new(math.huge, math.huge, math.huge)
+        local maxV = Vector3.new(-math.huge, -math.huge, -math.huge)
+        for _, p in ipairs(visibleMeshes) do
+            local cf = p.CFrame
+            local hs = p.Size * 0.5
+            for _, sx in ipairs({-1, 1}) do
+                for _, sy in ipairs({-1, 1}) do
+                    for _, sz in ipairs({-1, 1}) do
+                        local wp = cf:PointToWorldSpace(Vector3.new(hs.X * sx, hs.Y * sy, hs.Z * sz))
+                        minV = Vector3.new(math.min(minV.X, wp.X), math.min(minV.Y, wp.Y), math.min(minV.Z, wp.Z))
+                        maxV = Vector3.new(math.max(maxV.X, wp.X), math.max(maxV.Y, wp.Y), math.max(maxV.Z, wp.Z))
+                    end
+                end
+            end
+        end
+        local visualCenterWorld = (minV + maxV) * 0.5
+        local nodeToCenter = anchorNode.CFrame:PointToObjectSpace(visualCenterWorld)
+
+        local gripC0 = CFrame.new(0, -1, 0) * CFrame.Angles(-math.pi * 0.5, 0, 0)
+        if rightHand then
+            local gripAtt = rightHand:FindFirstChild("RightGripAttachment")
+            if gripAtt and gripAtt:IsA("Attachment") then
+                gripC0 = gripAtt.CFrame
+            end
+        end
+
+        -- Разворачиваем острием вперед и сажаем рукоятку ровно в центр ладони
+        local finalC0 = gripC0 * CFrame.Angles(0, math.pi, 0) * CFrame.new(0, 0, -0.35) * CFrame.new(-nodeToCenter) * userOff
+        local attachPart = rightHand or baseAnchor
+        local targetCF = attachPart.CFrame * finalC0
+
+        local nodeInv = anchorNode.CFrame:Inverse()
         for _, p in ipairs(allParts) do
-            local rel = rootInv * p.CFrame
+            p.CFrame = targetCF * (nodeInv * p.CFrame)
+        end
+
+        if hasInternalJoints then
             local w = Instance.new("Weld")
-            w.Name = "_skinclone"
-            w.Part0 = baseAnchor
-            w.Part1 = p
-            w.C0 = finalOffset * rel
+            w.Name = "_skinclone_RootWeld"
+            w.Part0 = attachPart
+            w.Part1 = anchorNode
+            w.C0 = finalC0
             w.C1 = CFrame.new()
-            w.Parent = p
+            w.Parent = anchorNode
             table.insert(st.welds, w)
+        else
+            for _, p in ipairs(allParts) do
+                local rel = nodeInv * p.CFrame
+                local w = Instance.new("Weld")
+                w.Name = "_skinclone"
+                w.Part0 = attachPart
+                w.Part1 = p
+                w.C0 = finalC0 * rel
+                w.C1 = CFrame.new()
+                w.Parent = p
+                table.insert(st.welds, w)
+            end
         end
     end
 
