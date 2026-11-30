@@ -2136,6 +2136,7 @@ local SkinState = {
 }
 
 local toolState = {}
+local toolConnections = {}
 
 local skinStatusLabel
 local function setStatus(text)
@@ -2365,16 +2366,17 @@ local function findStorageAnim(skinName)
                     local dn = norm(d.Name)
                     if dn:find("char", 1, true) then
                         charId = charId or d.AnimationId
+                    elseif dn:find("equip", 1, true) or dn:find("pull", 1, true) then
+                        equipId = equipId or d.AnimationId
                     elseif isMeshAnimName(dn) then
                         meshId = meshId or d.AnimationId
-                    elseif dn:find("equip", 1, true) then
-                        equipId = equipId or d.AnimationId
                     elseif not fallback then
                         fallback = d.AnimationId
                     end
                 end
             end
-            return charId or equipId or fallback or meshId, meshId
+            -- A "Knife" track animates the mesh rig, not the character humanoid.
+            return charId or equipId or fallback, meshId
         end
     end
     return nil, nil
@@ -2713,7 +2715,7 @@ local function playStorageSounds(st, skinNorm)
             local isEquip = name:find("equip", 1, true)
                 or name:find("pull", 1, true) or name == "on"
             if isEquip then
-                local key = "st-equip:" .. sound.SoundId
+                local key = "id:" .. sound.SoundId
                 if not (st.sfxAt[key] and now - st.sfxAt[key] < 0.5) then
                     st.sfxAt[key] = now
                     pcall(playSfxCopy, st, sound)
@@ -2778,7 +2780,7 @@ local function playSkinScriptSfx(st, skinName, kind)
     st.sfxAt = st.sfxAt or {}
     local now = os.clock()
     for _, s in ipairs(picks) do
-        local skey = (wantEquip and "eq:" or "at:") .. norm(s.Name):gsub("%d+$", "")
+        local skey = "id:" .. s.SoundId
         if not (st.sfxAt[skey] and now - st.sfxAt[skey] < 0.5) then
             st.sfxAt[skey] = now
             pcall(playSfxCopy, st, s)
@@ -2885,7 +2887,7 @@ local function playSkinAnimAndSound(st, skinNorm, humanoid)
     if data.Sound then
         st.sfxAt = st.sfxAt or {}
         local now = os.clock()
-        local skey = "kn:" .. tostring(data.Sound)
+        local skey = "id:" .. tostring(data.Sound)
         if not (st.sfxAt[skey] and now - st.sfxAt[skey] < 0.5) then
             st.sfxAt[skey] = now
             pcall(playSfxCopy, st, { SoundId = tostring(data.Sound), Volume = 1, PlaybackSpeed = 1 })
@@ -2895,15 +2897,28 @@ end
 
 local function weldSkinToAnchor(st, clone, anchor, offset)
     if clone:IsA("Model") or clone:IsA("Tool") then
-        if not clone.PrimaryPart then
-            for _, child in ipairs(clone:GetChildren()) do
-                if child:IsA("BasePart") then
-                    clone.PrimaryPart = child
+        local rootPart = nil
+        for _, d in ipairs(clone:GetDescendants()) do
+            if d:IsA("BasePart") and norm(d.Name) == "rootpart" then
+                rootPart = d
+                break
+            end
+        end
+        if not rootPart and clone:IsA("Model") then
+            rootPart = clone.PrimaryPart
+        end
+        rootPart = rootPart or clone:FindFirstChildWhichIsA("BasePart", true)
+        if rootPart then
+            local hasMotorRig = false
+            for _, d in ipairs(clone:GetDescendants()) do
+                if d:IsA("Motor6D") then
+                    hasMotorRig = true
                     break
                 end
             end
-        end
-        if clone.PrimaryPart then
+            if clone:IsA("Model") then
+                pcall(function() clone.PrimaryPart = rootPart end)
+            end
             for _, p in ipairs(clone:GetDescendants()) do
                 if p:IsA("BasePart") then
                     p.CanCollide = false
@@ -2911,11 +2926,37 @@ local function weldSkinToAnchor(st, clone, anchor, offset)
                     p.CanTouch = false
                     p.Massless = true
                     p.Anchored = false
+                elseif p:IsA("BaseScript") then
+                    p.Disabled = true
+                end
+            end
+            if hasMotorRig then
+                -- Keep the internal Motor6D chain animated; attach only its root.
+                local targetPivot = anchor.CFrame * (offset or CFrame.new())
+                if clone:IsA("Model") then
+                    clone:PivotTo(targetPivot)
+                else
+                    rootPart.CFrame = targetPivot
+                end
+                local weld = Instance.new("Weld")
+                weld.Name = "_skinclone_RootWeld"
+                weld.Part0 = anchor
+                weld.Part1 = rootPart
+                weld.C0 = anchor.CFrame:ToObjectSpace(rootPart.CFrame)
+                weld.C1 = CFrame.new()
+                weld.Parent = rootPart
+                table.insert(st.welds, weld)
+                clone.Parent = anchor.Parent or workspace
+                table.insert(st.clones, clone)
+                return true
+            end
+            for _, p in ipairs(clone:GetDescendants()) do
+                if p:IsA("BasePart") then
                     local weld = Instance.new("Weld")
                     weld.Part0 = anchor
                     weld.Part1 = p
-                    weld.C0 = offset
-                    weld.C1 = p.CFrame:ToObjectSpace(clone.PrimaryPart.CFrame)
+                    weld.C0 = offset or CFrame.new()
+                    weld.C1 = p.CFrame:ToObjectSpace(rootPart.CFrame)
                     weld.Parent = p
                     table.insert(st.welds, weld)
                 end
@@ -2962,17 +3003,54 @@ local function weldCloneToPart(st, clone, basePart)
         p.Anchored = false
     end
     if clone:IsA("Model") or clone:IsA("Tool") then
-        if not clone.PrimaryPart then return false end
+        local rootPart = nil
+        for _, d in ipairs(clone:GetDescendants()) do
+            if d:IsA("BasePart") and norm(d.Name) == "rootpart" then
+                rootPart = d
+                break
+            end
+        end
+        if not rootPart and clone:IsA("Model") then rootPart = clone.PrimaryPart end
+        rootPart = rootPart or clone:FindFirstChild("Handle") or clone:FindFirstChildWhichIsA("BasePart", true)
+        if not rootPart then return false end
+        local hasMotorRig = false
+        for _, d in ipairs(clone:GetDescendants()) do
+            if d:IsA("Motor6D") then
+                hasMotorRig = true
+                break
+            end
+        end
+        if clone:IsA("Model") then
+            pcall(function() clone.PrimaryPart = rootPart end)
+        end
         for _, p in ipairs(clone:GetDescendants()) do
             if p:IsA("BasePart") then
                 harden(p)
-                local weld = Instance.new("Weld")
-                weld.Part0 = basePart
-                weld.Part1 = p
-                weld.C0 = CFrame.new()
-                weld.C1 = p.CFrame:ToObjectSpace(basePart.CFrame)
-                weld.Parent = p
-                table.insert(st.welds, weld)
+            elseif p:IsA("BaseScript") then
+                p.Disabled = true
+            end
+        end
+        if hasMotorRig then
+            -- Bind only the rig root so its internal Motor6D animation remains active.
+            local weld = Instance.new("Weld")
+            weld.Name = "_skinclone_RootWeld"
+            weld.Part0 = basePart
+            weld.Part1 = rootPart
+            weld.C0 = basePart.CFrame:ToObjectSpace(rootPart.CFrame)
+            weld.C1 = CFrame.new()
+            weld.Parent = rootPart
+            table.insert(st.welds, weld)
+        else
+            for _, p in ipairs(clone:GetDescendants()) do
+                if p:IsA("BasePart") then
+                    local weld = Instance.new("Weld")
+                    weld.Part0 = basePart
+                    weld.Part1 = p
+                    weld.C0 = CFrame.new()
+                    weld.C1 = p.CFrame:ToObjectSpace(basePart.CFrame)
+                    weld.Parent = p
+                    table.insert(st.welds, weld)
+                end
             end
         end
         clone.Parent = basePart
@@ -3285,9 +3363,11 @@ local function applyKnifeSkin(tool, skinName)
             warn("[Vavilon Skins] special weld failed: " .. skinNorm)
         end
         applyStorageExtras(st, skinName, clone, tool.Name)
-        if not runGameSkinScript(st, skinName, tool) then
+        st.gameSkinScriptStarted = runGameSkinScript(st, skinName, tool)
+        if not st.gameSkinScriptStarted then
             playSkinAnimAndSound(st, skinNorm, humanoid)
         end
+        st.lastEquipCueAt = os.clock()
         return
     end
 
@@ -3358,22 +3438,24 @@ local function applyKnifeSkin(tool, skinName)
     end
     if clone:IsA("Model") or clone:IsA("Tool") then
         local cloneHandle = clone:FindFirstChild("Handle")
-        if not clone.PrimaryPart then
-            if cloneHandle and cloneHandle:IsA("BasePart") then
-                clone.PrimaryPart = cloneHandle
-            else
-                for _, p in ipairs(clone:GetDescendants()) do
-                    if p:IsA("BasePart") then
-                        clone.PrimaryPart = p
-                        break
-                    end
-                end
-            end
+        local cloneRoot = nil
+        if clone:IsA("Model") then
+            cloneRoot = clone.PrimaryPart
         end
-        if clone.PrimaryPart then
-            local pivot = clone:GetPivot()
-            local anchorPart = (cloneHandle and cloneHandle:IsA("BasePart")) and cloneHandle or clone.PrimaryPart
-            clone:PivotTo(target * anchorPart.CFrame:Inverse() * pivot)
+        cloneRoot = cloneRoot or (cloneHandle and cloneHandle:IsA("BasePart") and cloneHandle)
+            or clone:FindFirstChildWhichIsA("BasePart", true)
+        if cloneRoot then
+            if clone:IsA("Model") then
+                pcall(function() clone.PrimaryPart = cloneRoot end)
+            end
+            local pivot = clone:IsA("Model") and clone:GetPivot() or cloneRoot.CFrame
+            local anchorPart = (cloneHandle and cloneHandle:IsA("BasePart")) and cloneHandle or cloneRoot
+            local targetPivot = target * anchorPart.CFrame:Inverse() * pivot
+            if clone:IsA("Model") then
+                clone:PivotTo(targetPivot)
+            else
+                cloneRoot.CFrame = targetPivot
+            end
             ok = weldCloneToPart(st, clone, defaultPart)
         end
     elseif clone:IsA("BasePart") then
@@ -3388,9 +3470,11 @@ local function applyKnifeSkin(tool, skinName)
         st.hidden = hideToolParts(tool, clone)
         setStatus("KNIFE: " .. skinName .. " applied")
         applyStorageExtras(st, skinName, clone, tool.Name)
-        if not runGameSkinScript(st, skinName, tool) then
+        st.gameSkinScriptStarted = runGameSkinScript(st, skinName, tool)
+        if not st.gameSkinScriptStarted then
             playSkinAnimAndSound(st, skinNorm, humanoid)
         end
+        st.lastEquipCueAt = os.clock()
     else
         clone:Destroy()
         if copyAppearance(template, defaultPart) then
@@ -3693,8 +3777,10 @@ local function applyGunSkin(tool, skinName)
             startCloneTrace(st)
             st.hidden = hideToolParts(tool, clone)
             applyStorageExtras(st, skinName, clone, tool.Name)
-            runGameSkinScript(st, skinName, tool)
-            pcall(playSkinScriptSfx, st, skinName, "equip")
+            st.gameSkinScriptStarted = runGameSkinScript(st, skinName, tool)
+            if not st.gameSkinScriptStarted then
+                pcall(playSkinScriptSfx, st, skinName, "equip")
+            end
             setStatus(tool.Name .. ": skin " .. skinName .. " applied")
         elseif source and copyAppearance(source, findDefaultPart(tool)) then
             setStatus(tool.Name .. ": skin " .. skinName .. " applied (texture)")
@@ -3721,16 +3807,17 @@ local function applyGunSkin(tool, skinName)
     refreshShootSound(tool)
 end
 
-local function applyToolSkins(tool)
+local function applyToolSkins(tool, reason)
     if win.Destroyed then return end
     if not SkinState.Enabled then return end
     if not tool:GetAttribute("_vavilonHooked") then
         tool:SetAttribute("_vavilonHooked", true)
-        tool.Equipped:Connect(function()
+        toolConnections[tool] = toolConnections[tool] or {}
+        table.insert(toolConnections[tool], tool.Equipped:Connect(function()
             task.defer(function()
-                applyToolSkins(tool)
+                applyToolSkins(tool, "equipped")
             end)
-        end)
+        end))
     end
     local skin = SkinState.Selection["[" .. tool.Name .. "]"]
     if not skin then
@@ -3745,9 +3832,14 @@ local function applyToolSkins(tool)
     if not skin then return end
     if not tool:GetAttribute("_vavilonSoundHooked") then
         tool:SetAttribute("_vavilonSoundHooked", true)
-        tool.Activated:Connect(function()
+        toolConnections[tool] = toolConnections[tool] or {}
+        table.insert(toolConnections[tool], tool.Activated:Connect(function()
             local id = customShootOverrideId(tool)
             if not id then return end
+            local st = toolState[tool]
+            local now = os.clock()
+            if st and st.lastCustomShotAt and now - st.lastCustomShotAt < 0.08 then return end
+            if st then st.lastCustomShotAt = now end
             local s = Instance.new("Sound")
             s.SoundId = id
             s.Volume = 0.5
@@ -3755,23 +3847,30 @@ local function applyToolSkins(tool)
             s:Play()
             s.Ended:Connect(function() s:Destroy() end)
             task.delay(4, function() if s.Parent then s:Destroy() end end)
-        end)
+        end))
     end
     if not tool:GetAttribute("_vavilonKnifeSfxHooked") then
         tool:SetAttribute("_vavilonKnifeSfxHooked", true)
-        tool.Activated:Connect(function()
+        toolConnections[tool] = toolConnections[tool] or {}
+        table.insert(toolConnections[tool], tool.Activated:Connect(function()
             local skinSel = SkinState.Selection["[" .. tool.Name .. "]"]
             local st = toolState[tool] or { sounds = {} }
+            if st.gameSkinScriptStarted then return end
             pcall(playSkinScriptSfx, st, st.skinNorm or skinSel, "attack")
-        end)
+        end))
     end
     local sig = tool.Name .. ":" .. skin
     if tool:GetAttribute("_vavilonSkinSig") == sig then
         local st = toolState[tool]
-        if st and st.skinNorm and SkinState.PlayAnims then
+        -- Reapplying or rescanning the same skin must not replay equip cues.
+        -- Only a real Equipped event may play them, with a short duplicate-event guard.
+        if reason == "equipped" and st and st.skinNorm and SkinState.PlayAnims and not st.gameSkinScriptStarted then
             local character = tool.Parent
             local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-            if humanoid then
+            local now = os.clock()
+            local isKnife = tool.Name == "[Knife]" or norm(tool.Name) == "knife"
+            if isKnife and humanoid and (not st.lastEquipCueAt or now - st.lastEquipCueAt >= 0.75) then
+                st.lastEquipCueAt = now
                 pcall(playSkinAnimAndSound, st, st.skinNorm, humanoid)
             end
         end
@@ -4787,7 +4886,7 @@ skinTab:AddButton("Copy ALL Knife Assets (one-time)", function()
     local text = dumpAllKnifeAssets()
     if setclipboard then setclipboard(text) end
     print(text)
-    setStatus("ALL knife assets copied (" .. #text:len() .. " bytes)")
+    setStatus("ALL knife assets copied (" .. #text .. " bytes)")
 end)
 
 local function dumpAllGunAssets()
@@ -4827,12 +4926,101 @@ local function dumpAllGunAssets()
     end
     return table.concat(lines, "\n")
 end
+local function dumpAllWeaponAssets()
+    local lines = {}
+    local function add(value) lines[#lines + 1] = tostring(value) end
+    local function fullName(inst)
+        local ok, value = pcall(function() return inst:GetFullName() end)
+        return ok and value or inst.Name
+    end
+    local function dumpTree(root, label)
+        if not root then
+            add("--- " .. label .. ": MISSING ---")
+            return
+        end
+        add("--- " .. label .. " ---")
+        local nodes = { root }
+        for _, inst in ipairs(root:GetDescendants()) do
+            nodes[#nodes + 1] = inst
+        end
+        table.sort(nodes, function(a, b)
+            return fullName(a):lower() < fullName(b):lower()
+        end)
+        for _, inst in ipairs(nodes) do
+            local path = fullName(inst)
+            if inst:IsA("Sound") then
+                add("SOUND " .. path .. " id=" .. tostring(inst.SoundId)
+                    .. " volume=" .. tostring(inst.Volume) .. " speed=" .. tostring(inst.PlaybackSpeed))
+            elseif inst:IsA("Animation") then
+                add("ANIMATION " .. path .. " id=" .. tostring(inst.AnimationId))
+            elseif inst:IsA("StringValue") and inst.Value ~= "" then
+                add("STRING " .. path .. " value=" .. tostring(inst.Value))
+            elseif inst:IsA("MeshPart") then
+                add("MESH " .. path .. " mesh=" .. tostring(inst.MeshId)
+                    .. " texture=" .. tostring(inst.TextureID) .. " size=" .. tostring(inst.Size))
+            elseif inst:IsA("SpecialMesh") then
+                add("SPECIALMESH " .. path .. " mesh=" .. tostring(inst.MeshId)
+                    .. " texture=" .. tostring(inst.TextureId))
+            elseif inst:IsA("SurfaceAppearance") then
+                add("SURFACE " .. path .. " color=" .. tostring(inst.ColorMap)
+                    .. " normal=" .. tostring(inst.NormalMap)
+                    .. " roughness=" .. tostring(inst.RoughnessMap)
+                    .. " metalness=" .. tostring(inst.MetalnessMap))
+            elseif inst:IsA("Decal") or inst:IsA("Texture") then
+                add("TEXTURE " .. path .. " id=" .. tostring(inst.Texture))
+            elseif inst:IsA("ParticleEmitter") or inst:IsA("Beam") or inst:IsA("Trail") then
+                add("EFFECT " .. path .. " texture=" .. tostring(inst.Texture))
+            elseif inst:IsA("Motor6D") then
+                add("MOTOR " .. path .. " P0=" .. tostring(inst.Part0 and inst.Part0.Name)
+                    .. " P1=" .. tostring(inst.Part1 and inst.Part1.Name)
+                    .. " C0=" .. tostring(inst.C0) .. " C1=" .. tostring(inst.C1))
+            end
+        end
+    end
+
+    add("===== VAVILON ALL WEAPON ASSETS " .. tostring(VavilonUI.Version) .. " =====")
+    dumpTree(skinModules, "ReplicatedStorage/SkinModules")
+    dumpTree(skinAssets, "ReplicatedStorage/SkinAssets")
+
+    local function dumpAssetTable(value, path, depth, visited)
+        if depth > 8 or type(value) ~= "table" or visited[value] then return end
+        visited[value] = true
+        local keys = {}
+        for key in pairs(value) do keys[#keys + 1] = key end
+        table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+        for _, key in ipairs(keys) do
+            local child = value[key]
+            local childPath = path .. "/" .. tostring(key)
+            if type(child) == "string" then
+                if child:find("rbxasset", 1, true) or child:match("^%d+$") then
+                    add("MODULE_ASSET " .. childPath .. "=" .. child)
+                end
+            elseif type(child) == "table" then
+                dumpAssetTable(child, childPath, depth + 1, visited)
+            end
+        end
+    end
+    if type(weaponSkinsModule) == "table" then
+        add("--- SkinModules module asset references ---")
+        dumpAssetTable(weaponSkinsModule, "SkinModules", 0, {})
+    else
+        add("--- SkinModules module table: MISSING ---")
+    end
+    return table.concat(lines, "\n")
+end
+DUMP_BUILDERS["ALL Weapon Assets"] = dumpAllWeaponAssets
+skinTab:AddButton("Copy ALL Weapon Assets", function()
+    local text = dumpAllWeaponAssets()
+    if setclipboard then setclipboard(text) end
+    print(text)
+    setStatus("All weapon asset references copied (" .. #text .. " bytes)")
+end)
 DUMP_BUILDERS["ALL Gun Assets"] = dumpAllGunAssets
 skinTab:AddButton("Copy ALL Gun Assets (one-time)", function()
     local text = dumpAllGunAssets()
     if setclipboard then setclipboard(text) end
     print(text)
-    setStatus("ALL gun assets copied (" .. #text:len() .. " bytes)")
+    setStatus("ALL gun assets copied (" .. #text .. " bytes)")
 end)
 
 local function dumpSkinRefs()
@@ -5161,7 +5349,7 @@ skinTab:AddButton("Copy DEEP Dump (current skin)", function()
     local text = dumpDeepDiag()
     if setclipboard then setclipboard(text) end
     print(text)
-    setStatus("DEEP dump copied (" .. #text:len() .. " bytes)")
+    setStatus("DEEP dump copied (" .. #text .. " bytes)")
 end)
 
 local function verifyToolPlacement(tool, force)
@@ -5355,7 +5543,7 @@ skinTab:AddButton("Verify Skin Placement (fix now)", function()
 end)
 
 skinTab:AddButton("Copy ALL DUMPS (one file)", function()
-    local order = { "Skin Diagnostics", "FULL Diagnostics", "DEEP Dump", "Placement Matrix", "ALL Knife Assets", "ALL Gun Assets", "Captured Skin References", "Skin Engine Source" }
+    local order = { "Skin Diagnostics", "FULL Diagnostics", "DEEP Dump", "Placement Matrix", "ALL Knife Assets", "ALL Gun Assets", "ALL Weapon Assets", "Captured Skin References", "Skin Engine Source" }
     local parts = {}
     for _, name in ipairs(order) do
         local fn = DUMP_BUILDERS[name]
@@ -6001,6 +6189,14 @@ unloadRef = function()
             pcall(clearTool, tool)
         end
     end)
+
+    -- Disconnect tool listeners so reloading cannot stack sound callbacks.
+    for tool, connections in pairs(toolConnections) do
+        for _, connection in ipairs(connections) do
+            pcall(function() connection:Disconnect() end)
+        end
+        toolConnections[tool] = nil
+    end
 
     -- attributes so a fresh load starts clean
     pcall(function()
