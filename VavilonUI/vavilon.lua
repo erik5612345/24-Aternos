@@ -3358,7 +3358,6 @@ local function applyKnifeSkin(tool, skinName)
         return
     end
 
-    -- Собираем ВСЕ объекты из папки скина внутрь единой Model (чтобы не потерять ни одной части меша)
     local clone = Instance.new("Model")
     clone.Name = "_skinclone"
     clone:SetAttribute("_skinclone", true)
@@ -3369,7 +3368,6 @@ local function applyKnifeSkin(tool, skinName)
         c.Parent = clone
     end
 
-    -- Если в Knives папка оказалась пустой (только анимации), ищем модель в SkinScriptsStorage
     if not clone:FindFirstChildWhichIsA("BasePart", true) and skinAssets then
         local storage = skinAssets:FindFirstChild("SkinScriptsStorage")
         if storage then
@@ -3391,8 +3389,14 @@ local function applyKnifeSkin(tool, skinName)
         return
     end
 
-    -- Отключаем коллизии и серверные скрипты, но сохраняем внутренние Weld и Motor6D!
+    -- Технические имена пустышек, которые должны оставаться невидимыми
+    local invisibleNames = {
+        handle = true, rootpart = true, part = true, vfxpart = true,
+        hitpart = true, hitbox = true, anchor = true, main = true
+    }
+
     local allParts = {}
+    local visibleMeshes = {}
     for _, d in ipairs(clone:GetDescendants()) do
         if d:IsA("BasePart") then
             d.CanCollide = false
@@ -3401,59 +3405,87 @@ local function applyKnifeSkin(tool, skinName)
             d.Massless = true
             d.Anchored = false
             table.insert(allParts, d)
+
+            local lowName = string.lower(d.Name)
+            local isAura = string.find(lowName, "aura", 1, true) or string.find(lowName, "range", 1, true) or string.find(lowName, "particle", 1, true)
+            if not invisibleNames[lowName] and not isAura then
+                -- Возвращаем видимость скинам вроде Boxcutter, которые в шаблоне имеют Transparency = 1
+                if d:IsA("MeshPart") or #allParts == 1 then
+                    if d.Transparency >= 0.95 then
+                        d.Transparency = 0
+                    end
+                end
+                if d.Transparency < 0.95 then
+                    table.insert(visibleMeshes, d)
+                end
+            end
         elseif d:IsA("BaseScript") then
             d.Disabled = true
         end
     end
 
-    -- Ищем главный корень модели (RootPart -> Handle -> прозрачный Part-ориентир -> первая крупная деталь)
+    if #visibleMeshes == 0 then
+        for _, p in ipairs(allParts) do
+            p.Transparency = 0
+            table.insert(visibleMeshes, p)
+        end
+    end
+
     local rootPart = clone:FindFirstChild("RootPart", true)
         or clone:FindFirstChild("Handle", true)
         or clone:FindFirstChild("Part", true)
-        or allParts[1]
+        or visibleMeshes
+        or allParts
 
     pcall(function() clone.PrimaryPart = rootPart end)
 
-    -- Определяем, скреплены ли уже детали внутри клона своими Weld / WeldConstraint / Motor6D
     local hasInternalJoints = (clone:FindFirstChildWhichIsA("Motor6D", true) ~= nil)
         or (clone:FindFirstChildWhichIsA("Weld", true) ~= nil)
         or (clone:FindFirstChildWhichIsA("WeldConstraint", true) ~= nil)
 
     local userOff = userKnifeOffset(skinNorm)
 
-    -- Находим вложенный Tool (если скин упакован как Tool, как Aqua.Knife) чтобы взять его родной Grip
-    local innerTool = clone:FindFirstChildWhichIsA("Tool", true)
-    local gripOffset = CFrame.new()
-    if innerTool and ourHandle and ourHandle:IsA("BasePart") then
-        gripOffset = tool.Grip * innerTool.Grip:Inverse()
-    elseif defaultPart and ourHandle then
-        gripOffset = ourHandle.CFrame:ToObjectSpace(defaultPart.CFrame)
+    -- Вычисляем реальный центр видимой модели, чтобы скин не левитировал в 2 метрах перед рукой
+    local minV = Vector3.new(math.huge, math.huge, math.huge)
+    local maxV = Vector3.new(-math.huge, -math.huge, -math.huge)
+    for _, p in ipairs(visibleMeshes) do
+        local cf = p.CFrame
+        local hs = p.Size * 0.5
+        for _, sx in ipairs({-1, 1}) do
+            for _, sy in ipairs({-1, 1}) do
+                for _, sz in ipairs({-1, 1}) do
+                    local wp = cf:PointToWorldSpace(Vector3.new(hs.X * sx, hs.Y * sy, hs.Z * sz))
+                    minV = Vector3.new(math.min(minV.X, wp.X), math.min(minV.Y, wp.Y), math.min(minV.Z, wp.Z))
+                    maxV = Vector3.new(math.max(maxV.X, wp.X), math.max(maxV.Y, wp.Y), math.max(maxV.Z, wp.Z))
+                end
+            end
+        end
     end
+    local visualCenterWorld = (minV + maxV) * 0.5
+    local rootToVisualCenter = rootPart.CFrame:PointToObjectSpace(visualCenterWorld)
 
-    local finalOffset = gripOffset * userOff
-
-    -- Вычисляем точную мировую позицию в руке (используем RightGrip если Handle еще не притянулся)
-    local anchorCF = baseAnchor.CFrame
+    -- Базовая точка хвата в ладони персонажа
+    local handGripCF = baseAnchor.CFrame
     if rightHand then
         local gripAtt = rightHand:FindFirstChild("RightGripAttachment")
-        local rightGrip = rightHand:FindFirstChild("RightGrip")
-        if rightGrip and rightGrip:IsA("Motor6D") then
-            anchorCF = rightHand.CFrame * rightGrip.C0 * rightGrip.C1:Inverse()
-        elseif gripAtt and gripAtt:IsA("Attachment") then
-            anchorCF = rightHand.CFrame * gripAtt.CFrame * tool.Grip:Inverse()
+        if gripAtt and gripAtt:IsA("Attachment") then
+            handGripCF = rightHand.CFrame * gripAtt.CFrame
+        else
+            handGripCF = rightHand.CFrame * CFrame.new(0, -1, 0) * CFrame.Angles(-math.pi * 0.5, 0, 0)
         end
     end
 
-    local targetCF = anchorCF * finalOffset
+    -- Компенсируем смещение от RootPart до центра меша, чтобы рукоятка лежала ровно в ладони
+    local centerFix = CFrame.new(-rootToVisualCenter * 0.65)
+    local finalOffset = baseAnchor.CFrame:ToObjectSpace(handGripCF) * centerFix * userOff
+    local targetCF = baseAnchor.CFrame * finalOffset
 
-    -- Ставим корень в целевую точку, сохраняя взаимное расположение всех деталей
     local rootInv = rootPart.CFrame:Inverse()
     for _, p in ipairs(allParts) do
         local rel = rootInv * p.CFrame
         p.CFrame = targetCF * rel
     end
 
-    -- Привариваем к baseAnchor: если у скина есть свои суставы — только rootPart, иначе каждую деталь с сохранением относительных координат
     if hasInternalJoints then
         local w = Instance.new("Weld")
         w.Name = "_skinclone_RootWeld"
@@ -3480,7 +3512,7 @@ local function applyKnifeSkin(tool, skinName)
     clone.Parent = tool
     table.insert(st.clones, clone)
     st.hidden = hideToolParts(tool, clone)
-    setStatus("KNIFE: " .. skinName .. " applied (" .. tostring(#allParts) .. " parts)")
+    setStatus("KNIFE: " .. skinName .. " applied (" .. tostring(#visibleMeshes) .. " visible)")
     playSkinAnimAndSound(st, skinNorm, humanoid)
     st.lastEquipCueAt = os.clock()
 end
