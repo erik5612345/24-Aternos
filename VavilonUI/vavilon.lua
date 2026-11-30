@@ -3334,294 +3334,174 @@ local function applyKnifeSkin(tool, skinName)
     local humanoid = character:FindFirstChildOfClass("Humanoid")
     if not humanoid then return end
 
-    captureNativeSkinRef(tool, skinName)
     clearTool(tool)
     if skinName == "Default" then return end
 
     local source = getKnifeModel(skinName)
     if not source then
-        local hint = ""
-        if knivesFolder then
-            local s = norm(skinName)
-            local candidates = {}
-            for _, child in ipairs(knivesFolder:GetChildren()) do
-                local cn = norm(child.Name)
-                if cn:find(s, 1, true) or s:find(cn, 1, true) then
-                    table.insert(candidates, child.Name)
-                end
-            end
-            if #candidates > 0 then
-                hint = " Similar: " .. table.concat(candidates, ", ", 1, math.min(#candidates, 5))
-            end
-        end
-        setStatus("KNIFE: no model \"" .. skinName .. "\" in SkinModules/Knives." .. hint)
+        setStatus("KNIFE: no model \"" .. skinName .. "\" in SkinModules/Knives.")
         return
     end
+
     local skinNorm = norm(skinName)
-    local skinData = knifeSkinData(skinName)
-    local skinRigMotor = findSkinRigMotor(source, skinName)
-    if skinRigMotor then
-        print("[Vavilon Skins] dynamic rig " .. skinName
-            .. " C0=" .. tostring(skinRigMotor.C0)
-            .. " C1=" .. tostring(skinRigMotor.C1))
-    else
-        print("[Vavilon Skins] no Handle.R Motor6D found for " .. skinName)
-    end
-
-    local autoAnchorCF = nil
-    pcall(function()
-        local sourceHandleR = nil
-        for _, d in ipairs(source:GetDescendants()) do
-            if d.Name == "Handle.R" and d:IsA("BasePart") then
-                sourceHandleR = d
-                break
-            end
-        end
-        if sourceHandleR then
-            local srcCF = source:IsA("BasePart") and source.CFrame or source:GetPivot()
-            local relHR = srcCF:ToObjectSpace(sourceHandleR.CFrame)
-            autoAnchorCF = relHR:Inverse()
-        end
-    end)
-
     local st = { welds = {}, sounds = {}, clones = {}, scripts = {}, tracks = {}, hidden = {} }
     st.skinNorm = skinNorm
     st.skinName = skinName
     toolState[tool] = st
 
-    if autoAnchorCF or skinRigMotor then
-        local rightHand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm")
-        if not rightHand then return end
-        local animOffset = autoAnchorCF
-        local offset = animOffset and (animOffset * userKnifeOffset(skinNorm)) or nil
-        local clone = source:Clone()
-        clone.Name = skinNorm
-        clone:SetAttribute("_skinclone", true)
-        for _, s in ipairs(clone:GetDescendants()) do
-            if s:IsA("BaseScript") then s.Disabled = true end
-        end
+    local ourHandle = tool:FindFirstChild("Handle")
+    local defaultPart = findDefaultPart(tool)
+    local baseAnchor = (ourHandle and ourHandle:IsA("BasePart")) and ourHandle or defaultPart
+    if not baseAnchor then
+        setStatus(tool.Name .. ": no Handle/Default part")
+        return
+    end
 
-        local default = tool:FindFirstChild("Default")
-        local cloneRigMotor = findSkinRigMotor(clone, skinName)
-        local okAnim = false
-        if cloneRigMotor and cloneRigMotor.Part1 and cloneRigMotor.Part1:IsDescendantOf(clone) then
-            local rigPart = cloneRigMotor.Part1
-            local okRig = pcall(function()
-                local originalPivot = clone:IsA("BasePart") and clone.CFrame or clone:GetPivot()
-                local pivotInRig = rigPart.CFrame:ToObjectSpace(originalPivot)
-                local rigC0 = cloneRigMotor.C0 * userKnifeOffset(skinNorm)
-                local rigC1 = cloneRigMotor.C1
-                local targetRigCF = rightHand.CFrame * rigC0 * cloneRigMotor.Transform * rigC1:Inverse()
-                cloneRigMotor.Part0 = nil
-                placeAssemblyRigid(clone, targetRigCF * pivotInRig)
-                cloneRigMotor.C0 = rigC0
-                cloneRigMotor.C1 = rigC1
-                cloneRigMotor.Part0 = rightHand
-                for _, part in ipairs(clone:GetDescendants()) do
-                    if part:IsA("BasePart") then
-                        part.CanCollide = false
-                        part.CanQuery = false
-                        part.CanTouch = false
-                        part.Massless = true
-                        part.Anchored = false
-                    end
-                end
-                if clone:IsA("BasePart") then
-                    clone.CanCollide = false
-                    clone.CanQuery = false
-                    clone.CanTouch = false
-                    clone.Massless = true
-                    clone.Anchored = false
-                end
-                clone.Parent = default or tool
-                table.insert(st.clones, clone)
-            end)
-            okAnim = okRig
-        end
-
-        local anchor = nil
-        if not okAnim then
-            anchor = Instance.new("Part")
-            anchor.Name = "Handle.R"
-            anchor.Transparency = 1
-            anchor.CanCollide = false
-            anchor.CanQuery = false
-            anchor.CanTouch = false
-            anchor.Anchored = false
-            anchor.Massless = true
-            anchor.Size = Vector3.new(0.001, 0.001, 0.001)
-            anchor.Parent = default or tool
-
-            local motor = Instance.new("Motor6D")
-            motor.Name = "Handle.R"
-            motor.Part0 = rightHand
-            motor.Part1 = anchor
-            if skinRigMotor then
-                motor.C0 = skinRigMotor.C0
-                motor.C1 = skinRigMotor.C1
-            else
-                local gripJoint = nil
-                for _, joint in ipairs(character:GetDescendants()) do
-                    if (joint:IsA("Motor6D") or joint:IsA("Weld"))
-                        and joint.Name == "RightGrip"
-                        and joint.Part0 == rightHand
-                        and joint.Part1
-                        and joint.Part1:IsA("BasePart") then
-                        gripJoint = joint
-                        break
-                    end
-                end
-                if gripJoint then
-                    motor.C0 = gripJoint.C0
-                    motor.C1 = gripJoint.C1
-                else
-                    local heldHandle = tool:FindFirstChild("Handle")
-                    if heldHandle and heldHandle:IsA("BasePart") then
-                        motor.C0 = rightHand.CFrame:ToObjectSpace(heldHandle.CFrame)
-                    else
-                        local handGrip = rightHand:FindFirstChild("RightGripAttachment")
-                        if handGrip and handGrip:IsA("Attachment") then
-                            motor.C0 = handGrip.CFrame
+    local storageRig = nil
+    if skinAssets then
+        local storage = skinAssets:FindFirstChild("SkinScriptsStorage")
+        if storage then
+            for _, folder in ipairs(storage:GetChildren()) do
+                if folder:IsA("Folder") and norm(folder.Name) == skinNorm then
+                    for _, child in ipairs(folder:GetChildren()) do
+                        if child:IsA("Model") and child:FindFirstChildWhichIsA("Motor6D", true) then
+                            storageRig = child
+                            break
                         end
                     end
-                end
-            end
-            motor.Parent = anchor
-
-            okAnim = weldSkinToAnchor(st, clone, anchor, offset)
-        end
-        if not okAnim then
-            if anchor then anchor:Destroy() end
-            clone:Destroy()
-            warn("[Vavilon Skins] special weld failed: " .. skinNorm)
-            return
-        end
-        st.hidden = hideToolParts(tool, clone)
-        setStatus("KNIFE: " .. skinName .. " applied (skin rig)")
-        applyStorageExtras(st, skinName, clone, tool.Name)
-        st.gameSkinScriptStarted = runGameSkinScript(st, skinName, tool)
-        if not st.gameSkinScriptStarted then
-            playSkinAnimAndSound(st, skinNorm, humanoid)
-        end
-        st.lastEquipCueAt = os.clock()
-        return
-    end
-
-    local defaultPart = findDefaultPart(tool)
-    if not defaultPart then
-        setStatus(tool.Name .. ": no Default part - run Debug")
-        return
-    end
-    local template = findTemplatePart(source)
-    local clone = source:Clone()
-    clone.Name = skinNorm
-    clone:SetAttribute("_skinclone", true)
-    for _, s in ipairs(clone:GetDescendants()) do
-        if s:IsA("BaseScript") then s.Disabled = true end
-    end
-    local ok = false
-    local dataCF = (skinData and typeof(skinData.CFrame) == "CFrame") and skinData.CFrame or nil
-    local mode = norm(SkinState.KnifePlacement or "Default + Folder Rotation")
-    local function isMode(name) return mode == norm(name) end
-    local fine = nil
-    if not fine then
-        pcall(function()
-            for _, attrName in ipairs({ "CFrame", "Grip", "Offset", "Placement" }) do
-                local v = source:GetAttribute(attrName)
-                if typeof(v) == "CFrame" then
-                    fine = v
                     break
                 end
             end
-        end)
-    end
-    fine = fine or CFrame.new()
-    local rel = nil
-    local target
-    if isMode("Smart Auto (Grip + Module)") then
-        target = resolveSmartKnifeTarget(tool, source, defaultPart, skinData, fine, userKnifeOffset(skinNorm))
-    elseif isMode("Game Data") then
-        target = defaultPart.CFrame * (dataCF or DEFAULT_STANDARD_KNIFE_OFFSET) * fine * userKnifeOffset(skinNorm)
-    elseif isMode("Game Data Inverse") then
-        target = defaultPart.CFrame * ((dataCF and dataCF:Inverse()) or DEFAULT_STANDARD_KNIFE_OFFSET) * fine * userKnifeOffset(skinNorm)
-    elseif isMode("Default CFrame") then
-        target = defaultPart.CFrame * fine * userKnifeOffset(skinNorm)
-    elseif isMode("Default + Grip (-90)") then
-        target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * fine * userKnifeOffset(skinNorm)
-    elseif isMode("Folder Rotation") then
-        rel = folderRelRotation(source) or CFrame.new()
-        target = defaultPart.CFrame * DEFAULT_STANDARD_KNIFE_OFFSET * rel * fine * userKnifeOffset(skinNorm)
-    else
-        local ref = SKIN_REFERENCE_CFRAMES[skinNorm]
-        if ref then
-            rel = ref
-        else
-            rel = axisAlignRotation(source, defaultPart) or folderRelRotation(source) or CFrame.new()
-        end
-        target = defaultPart.CFrame * rel * fine * userKnifeOffset(skinNorm)
-    end
-    st.rel = rel
-    st.target = target
-    local ourHandle = tool:FindFirstChild("Handle")
-    if source:IsA("Tool") and ourHandle and ourHandle:IsA("BasePart") then
-        local srcGrip = source.Grip
-        if srcGrip then
-            target = defaultPart.CFrame
-                * ourHandle.CFrame:ToObjectSpace(defaultPart.CFrame):Inverse()
-                * tool.Grip
-                * srcGrip:Inverse()
-                * fine
-                * userKnifeOffset(skinNorm)
         end
     end
-    if clone:IsA("Model") or clone:IsA("Tool") then
-        local cloneHandle = clone:FindFirstChild("Handle")
-        local cloneRoot = nil
-        if clone:IsA("Model") then
-            cloneRoot = clone.PrimaryPart
-        end
-        cloneRoot = cloneRoot or (cloneHandle and cloneHandle:IsA("BasePart") and cloneHandle)
+
+    local userOff = userKnifeOffset(skinNorm)
+
+    if storageRig then
+        local clone = storageRig:Clone()
+        clone.Name = "_skinclone"
+        clone:SetAttribute("_skinclone", true)
+
+        local rootPart = clone:FindFirstChild("RootPart", true)
+            or clone.PrimaryPart
             or clone:FindFirstChildWhichIsA("BasePart", true)
-        if cloneRoot then
-            if clone:IsA("Model") then
-                pcall(function() clone.PrimaryPart = cloneRoot end)
+
+        if rootPart then
+            pcall(function() clone.PrimaryPart = rootPart end)
+            for _, d in ipairs(clone:GetDescendants()) do
+                if d:IsA("BasePart") then
+                    d.CanCollide = false
+                    d.CanQuery = false
+                    d.CanTouch = false
+                    d.Massless = true
+                    d.Anchored = false
+                elseif d:IsA("BaseScript") then
+                    d.Disabled = true
+                end
             end
-            local pivot = clone:IsA("Model") and clone:GetPivot() or cloneRoot.CFrame
-            local anchorPart = (cloneHandle and cloneHandle:IsA("BasePart")) and cloneHandle or cloneRoot
-            local targetPivot = target * anchorPart.CFrame:Inverse() * pivot
-            if clone:IsA("Model") then
-                clone:PivotTo(targetPivot)
-            else
-                cloneRoot.CFrame = targetPivot
+
+            local attachTarget = defaultPart or baseAnchor
+            local targetCF = attachTarget.CFrame * userOff
+            clone:PivotTo(targetCF)
+
+            local weld = Instance.new("Weld")
+            weld.Name = "_skinclone_RootWeld"
+            weld.Part0 = attachTarget
+            weld.Part1 = rootPart
+            weld.C0 = userOff
+            weld.C1 = CFrame.new()
+            weld.Parent = rootPart
+            table.insert(st.welds, weld)
+
+            clone.Parent = tool
+            table.insert(st.clones, clone)
+            st.hidden = hideToolParts(tool, clone)
+            setStatus("KNIFE: " .. skinName .. " applied (animated rig)")
+            playSkinAnimAndSound(st, skinNorm, humanoid)
+            st.lastEquipCueAt = os.clock()
+            return
+        else
+            clone:Destroy()
+        end
+    end
+
+    local clone = source:Clone()
+    clone.Name = "_skinclone"
+    clone:SetAttribute("_skinclone", true)
+
+    local cloneHandle = clone:FindFirstChild("Handle", true)
+    local cloneRoot = (cloneHandle and cloneHandle:IsA("BasePart")) and cloneHandle
+        or (clone:IsA("Model") and clone.PrimaryPart)
+        or clone:FindFirstChildWhichIsA("BasePart", true)
+
+    if not cloneRoot then
+        clone:Destroy()
+        setStatus("KNIFE: failed to find root part for " .. skinName)
+        return
+    end
+
+    for _, d in ipairs(clone:GetDescendants()) do
+        if d:IsA("BasePart") then
+            d.CanCollide = false
+            d.CanQuery = false
+            d.CanTouch = false
+            d.Massless = true
+            d.Anchored = false
+        elseif d:IsA("BaseScript") then
+            d.Disabled = true
+        end
+    end
+    if clone:IsA("BasePart") then
+        clone.CanCollide = false
+        clone.CanQuery = false
+        clone.CanTouch = false
+        clone.Massless = true
+        clone.Anchored = false
+    end
+
+    local gripRel = CFrame.new()
+    if source:IsA("Tool") and ourHandle and ourHandle:IsA("BasePart") then
+        gripRel = tool.Grip * source.Grip:Inverse()
+    elseif defaultPart and ourHandle then
+        gripRel = ourHandle.CFrame:ToObjectSpace(defaultPart.CFrame)
+    end
+
+    local finalOffset = gripRel * userOff
+    local targetCF = baseAnchor.CFrame * finalOffset
+
+    if clone:IsA("Model") or clone:IsA("Tool") then
+        local pivotOffset = cloneRoot.CFrame:ToObjectSpace(clone:GetPivot())
+        clone:PivotTo(targetCF * pivotOffset)
+        for _, p in ipairs(clone:GetDescendants()) do
+            if p:IsA("BasePart") then
+                local w = Instance.new("Weld")
+                w.Name = "_skinclone"
+                w.Part0 = baseAnchor
+                w.Part1 = p
+                w.C0 = finalOffset
+                w.C1 = p.CFrame:ToObjectSpace(cloneRoot.CFrame)
+                w.Parent = p
+                table.insert(st.welds, w)
             end
-            ok = weldCloneToPart(st, clone, defaultPart)
         end
     elseif clone:IsA("BasePart") then
-        placeAssemblyRigid(clone, target)
-        ok = weldCloneToPart(st, clone, defaultPart)
+        clone.CFrame = targetCF
+        local w = Instance.new("Weld")
+        w.Name = "_skinclone"
+        w.Part0 = baseAnchor
+        w.Part1 = clone
+        w.C0 = finalOffset
+        w.C1 = CFrame.new()
+        w.Parent = clone
+        table.insert(st.welds, w)
     end
-    if ok then
-        pcall(function()
-            st.pivotRelDefault = defaultPart.CFrame:ToObjectSpace(clone:IsA("BasePart") and clone.CFrame or clone:GetPivot())
-        end)
-        startCloneTrace(st)
-        st.hidden = hideToolParts(tool, clone)
-        setStatus("KNIFE: " .. skinName .. " applied")
-        applyStorageExtras(st, skinName, clone, tool.Name)
-        st.gameSkinScriptStarted = runGameSkinScript(st, skinName, tool)
-        if not st.gameSkinScriptStarted then
-            playSkinAnimAndSound(st, skinNorm, humanoid)
-        end
-        st.lastEquipCueAt = os.clock()
-    else
-        clone:Destroy()
-        if copyAppearance(template, defaultPart) then
-            setStatus("KNIFE: " .. skinName .. " applied (texture)")
-        else
-            warn("[Vavilon Skins] failed to apply knife skin: " .. skinNorm)
-            setStatus("KNIFE: failed to apply \"" .. skinName .. "\"")
-        end
-    end
+
+    clone.Parent = tool
+    table.insert(st.clones, clone)
+    st.hidden = hideToolParts(tool, clone)
+    setStatus("KNIFE: " .. skinName .. " applied (grip-aligned)")
+    playSkinAnimAndSound(st, skinNorm, humanoid)
+    st.lastEquipCueAt = os.clock()
 end
 local function getMeshName(tool, skinName)
     if not weaponSkinsModule then return nil end
